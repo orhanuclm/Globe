@@ -1,0 +1,27 @@
+# Globe project guidance
+
+Globe is a Multi-Agent Systems course project. A traveler describes a trip in plain English. Globe searches timetable data, builds journeys that can actually be taken, and recommends the best eligible option it finds. A fictional timetable is sufficient for the first version.
+
+This is the owner's first multi-agent project. Explain each step in plain English. Whenever building an agent, walk through one concrete example of what it receives, what it decides, and what it passes to the next step.
+
+## Search workflow
+
+1. **Greeting Module** handles messages that contain only a greeting, such as “Hello” or “How are you?” Forward a greeting combined with a trip request to the Prompt Agent.
+2. **Prompt Agent** checks whether the message concerns travel routing. For an unrelated question, respond briefly, for example “Globe helps you find travel routes. Where would you like to go?” If essential information is missing, ask for the missing detail and retain the rest. For “Hi, find me a train to Barcelona tomorrow,” ask “Where are you leaving from?” When the traveler replies “Ciudad Real,” keep Barcelona, tomorrow's date and the train restriction. Support common city aliases and small typos. Distinguish departure limits from arrival deadlines.
+3. **Request Agent** turns the trip request into structured JSON. Capture the origin, destination, travel date, relevant departure or arrival times, hard restrictions and ranking preferences. In “Find the cheapest train that arrives by 18:00,” train travel and arrival by 18:00 are required. Lowest price determines the order among qualifying journeys.
+4. **Router Agent** reads the request, checks the pre-made routes table first and queries the database through FastAPI for the city connections and timetable services it needs. Identify candidate paths for the endpoints and day before applying travel-mode exclusions or ranking by preference. For Ciudad Real to Barcelona, consider both the direct path and Ciudad Real → Madrid → Barcelona when the data supports them. Save the paths to `selected_routes.json`. Then match dated services to the requested times. For a connecting journey, allow enough time between arrival and onward departure, including travel between stops, stations or airports when needed. Save the complete feasible itineraries to `matching_routes.json`.
+5. **Ranking Agent** reads the request and matching itineraries, removes routes that violate hard restrictions, and orders the eligible routes by the traveler's preferences. Save the ranked result to `routes_list.json`.
+6. **Prompt Agent** reads the ranked result and presents it in natural language. Show the top route first in a separate, highlighted field, followed by the remaining options. If no route qualifies, explain why using the search data and let the traveler choose which condition to change.
+
+## Search records and data access
+
+- Give every search a `run_id`. Keep its four files together. Use `prompts_request.json` for the request file also described as `request.json`. The other three files are `selected_routes.json`, `matching_routes.json` and `routes_list.json`.
+- Give each route option a stable ID. A change in price or rank must still let the dashboard and recommendation identify the same option. Future chat should be able to refer to it by that ID.
+- Use FastAPI for trip requests from the GUI and for agents' access to the route database. The same example search through the API and GUI should show matching routes, times and prices.
+- The database covers cities, routes, connections between cities, and a pre-made table containing both direct and multi-city paths. The timetable supplies the dated services and fares needed to turn a path into a journey.
+
+## Course demonstrations
+
+- **FastAPI.** Run an example directly against the API, then show the corresponding result in the GUI.
+- **Business Integration.** Provide a dashboard tab with live charts drawn from the actual search. Show what Globe found, including counts of direct journeys and journeys containing a train, the distribution of ranked prices, and a comparison of total fares and journey times for the direct and via-Madrid options. Make clear which set of routes each chart counts. Changing a mock fare so that the other option becomes cheapest should update the chart and highlighted recommendation together for a cheapest-route search.
+- **Chat with Your Data.** The planned capability covers questions about the timetable or displayed routes, including “How much do I save by changing in Madrid?” using the actual search fares and “Show me only trains” while retaining the cities and date. The Prompt Agent should eventually recognize these follow-ups. The workflow and agent responsibilities for this feature are undecided. Leave its design and implementation pending until the owner decides how it should work.
