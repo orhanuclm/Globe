@@ -1,6 +1,7 @@
 Greeting Module
 
-
+-Commit tests for d3:4b
+-Test d3:2b models accuracy for advanced speed 
 
 DONE -Update Ollama
 DONE -Download d3:4b

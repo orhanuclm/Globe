@@ -17,3 +17,6 @@ venv/
 # Windows Explorer metadata
 Thumbs.db
 Desktop.ini
+
+# VSCode Settings
+.vscode/

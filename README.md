@@ -27,3 +27,13 @@ python -m globe.greeting "Hi, find me a train to Barcelona tomorrow"
 ```
 
 Python callers can import `handle_prompt` from `globe.greeting`. If local Ollama or the model is unavailable, the module reports an error.
+
+### Test the module
+
+With local Ollama running and `d3:4b` installed, run the 60 model tests from the project directory.
+
+```powershell
+python -m unittest -v tests.test_greeting
+```
+
+The suite sends 20 prompts per intent to the real model. It checks each label and verifies that Globe returns a predefined reply for greetings or passes the original message to the Prompt Agent. Each prompt is reported individually, and inference can take several minutes.
