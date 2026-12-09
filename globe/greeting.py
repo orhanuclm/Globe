@@ -9,7 +9,7 @@ from http.client import HTTPConnection, HTTPException
 from random import choice
 
 
-MODEL = "d3:4b"
+MODEL = "d3:2b"
 GREETING_REPLIES = (
     "Hello! Where would you like to go?",
     "Hi! Where are you headed?",
