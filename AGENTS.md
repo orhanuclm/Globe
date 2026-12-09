@@ -4,6 +4,10 @@ Globe is a Multi-Agent Systems course project. A traveler describes a trip in pl
 
 This is the owner's first multi-agent project. Explain each step in plain English. Whenever building an agent, walk through one concrete example of what it receives, what it decides, and what it passes to the next step.
 
+## Local model inference
+
+Run every model on the same computer as Globe. Use an in-process runtime or a service on the loopback interface. Keep prompts and model outputs on the computer and fail locally if a model is unavailable. Runtime installation and model downloads are setup steps. Once the model files are present, inference must work offline.
+
 ## Search workflow
 
 1. **Greeting Module** handles messages that contain only a greeting, such as “Hello” or “How are you?” Forward a greeting combined with a trip request to the Prompt Agent.

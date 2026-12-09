@@ -1,0 +1,19 @@
+# Python bytecode and tool caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local Python environments and configuration
+.venv/
+venv/
+.env
+.env.local
+
+# Local Ollama files if stored in the checkout
+/.ollama/
+
+# Windows Explorer metadata
+Thumbs.db
+Desktop.ini
