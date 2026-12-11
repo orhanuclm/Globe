@@ -1,4 +1,4 @@
-"""Classify a traveler's message using the D3 model installed in local Ollama."""
+"""Classify a traveler's message using the configured local Ollama model."""
 
 import argparse
 import json
@@ -6,10 +6,10 @@ from dataclasses import asdict, dataclass
 from enum import StrEnum
 from random import choice
 
+from .config import get_model
 from .ollama import OllamaError, post_json
 
 
-MODEL = "d3:2b"
 GREETING_REPLIES = (
     "Hello! Where would you like to go?",
     "Hi! Where are you headed?",
@@ -77,7 +77,8 @@ def _classify(prompt: str, clarification_question: str | None = None) -> Intent:
         }
     try:
         decision = post_json(
-            "/v1/systemone", {"model": MODEL, "state": state, "questions": {"intent": question}}
+            "/v1/systemone",
+            {"model": get_model("greeting"), "state": state, "questions": {"intent": question}},
         )
         return Intent(decision["answers"]["intent"]["choice"])
     except OllamaError as error:
@@ -100,7 +101,7 @@ def handle_prompt(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=f"Classify a Globe message using local {MODEL}.")
+    parser = argparse.ArgumentParser(description="Classify a Globe message using the configured local model.")
     parser.add_argument("prompt", help="The traveler's message, in quotes.")
     args = parser.parse_args()
     try:

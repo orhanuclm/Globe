@@ -10,6 +10,8 @@ This is the owner's first multi-agent project. Explain each step in plain Englis
 
 Run every model on the same computer as Globe. Use an in-process runtime or a service on the loopback interface. Keep prompts and model outputs on the computer and fail locally if a model is unavailable. Runtime installation and model downloads are setup steps. Once the model files are present, inference must work offline.
 
+Keep model tags in the root `models.toml` file. When an agent uses a model, give it its own key under `[models]` and read it with `globe.config.get_model`. Live model tests use the same configuration as the agents.
+
 ## Search workflow
 
 1. **Greeting Module** handles messages that contain only a greeting, such as “Hello” or “How are you?” Forward a greeting combined with a trip request to the Prompt Agent.

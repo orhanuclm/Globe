@@ -9,12 +9,12 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
+from .config import get_model
 from .greeting import GreetingResult, Intent, handle_prompt as classify_prompt
 from .ollama import OllamaError, post_json
 
 
-MODEL = "gemma4:e4b"
-NON_ROUTING_REPLY = "I can't answer that question mate. Do you have a question about travel routes?"
+NON_ROUTING_REPLY = "I can't answer that question. Do you have a question about travel routes?"
 REQUIRED_QUESTIONS = {
     "origin": "Where are you leaving from?",
     "destination": "Where would you like to go?",
@@ -108,7 +108,7 @@ class PromptResult:
 
 def _extract_trip(turns: list[dict[str, str | None]]) -> dict:
     response = post_json("/api/chat", {
-        "model": MODEL,
+        "model": get_model("prompt_agent"),
         "stream": False,
         "think": False,
         "options": {"temperature": 0},

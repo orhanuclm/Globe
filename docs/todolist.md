@@ -1,5 +1,6 @@
 **Prompt Agent**
 
+DONE    -Test Prompt Agent Model lfm3:latest
 -Test Ollama workflow with Gemma4:e4b
 -
 
@@ -22,5 +23,6 @@ DONE      If not make it remember all models are local
 
 **GUI**
 
--Add GUI to the working directory
--Test GUI workflow with prompt_agent.py changes
+DONE    -Add GUI to the working directory
+DONE    -Create venv and install Requirements
+DONE    -Test GUI workflow with prompt_agent.py changes

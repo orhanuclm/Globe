@@ -2,9 +2,13 @@
 
 All Globe models run on the same computer as the application. Model downloads are a setup step. Globe processes messages offline once the required models are available.
 
+## Model configuration
+
+Edit [models.toml](models.toml) and set each entry under `[models]` to an installed local Ollama tag. `greeting` selects the classifier and `prompt_agent` selects the trip extraction model. The terminal, FastAPI planner, and live model tests read the same file. Use `ollama list` to see the tags on your computer.
+
 ## Greeting Module
 
-Globe gives the full message to `d3:2b`, Ollama's package of the 2B Decision 3.0 model from vLLM Semantic Router. It asks one multiple-choice question through Ollama's System One API. The Python client uses only `127.0.0.1:11434`. [Ollama model card](https://ollama.com/library/d3:2b)
+Globe gives the full message to the model configured in `greeting`, which defaults to `d3:2b`. The Greeting Module needs a model that supports Ollama's System One API. The Python client uses only `127.0.0.1:11434`. [Ollama model card](https://ollama.com/library/d3:2b)
 
 | Message | Intent | What Globe does |
 | --- | --- | --- |
@@ -14,7 +18,7 @@ Globe gives the full message to `d3:2b`, Ollama's package of the 2B Decision 3.0
 
 ### Run the module
 
-Use Python 3.11 or newer and start Ollama 0.40.9 or newer on the same computer. If `ollama list` does not show `d3:2b`, download it once during setup.
+Use Python 3.11 or newer and start Ollama 0.40.9 or newer on the same computer. Download the configured model once during setup if it is missing. For the default model, run the following command.
 
 ```powershell
 ollama pull d3:2b
@@ -30,7 +34,7 @@ Python callers can import `handle_prompt` from `globe.greeting`. If local Ollama
 
 ### Test the module
 
-With local Ollama running and `d3:2b` installed, run the 120 model tests from the project directory.
+With local Ollama running and the configured greeting model installed, run the 120 model tests from the project directory.
 
 ```powershell
 python -m unittest -v tests.test_greeting
@@ -40,12 +44,12 @@ The suite sends 40 prompts per intent to the real model. It checks each label an
 
 ## Prompt Agent
 
-The Prompt Agent uses the Greeting Module's decision. A greeting gets the Greeting Module's reply. An unrelated request gets a fixed reply inviting the traveler to ask about routes. A routing request goes to the local `gemma4:e4b` model, which extracts the trip details into JSON. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
+The Prompt Agent uses the Greeting Module's decision. A greeting gets the Greeting Module's reply. An unrelated request gets a fixed reply inviting the traveler to ask about routes. For a routing request, the model configured in `prompt_agent` extracts the trip details into JSON. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
 
-With Ollama running and `d3:2b` installed, check `ollama list` for `gemma4:e4b`. If it is missing, download it during setup.
+Check `ollama list` for both configured models. Download any missing models during setup. For the default Prompt Agent tag, run the following command.
 
 ```powershell
-ollama pull gemma4:e4b
+ollama pull lfm3:latest
 ```
 
 Start the conversation from the project directory.
@@ -61,6 +65,12 @@ python -m globe.prompt_agent
 Python callers can keep a `PromptAgent` instance per conversation and call `handle_prompt` for each message. When `ready_for_request_agent` is true, the result includes the run ID and file path. Use `--runs-dir` to choose another folder in the terminal.
 
 Run the handoff tests with `python -m unittest -v tests.test_prompt_agent`. These tests use model responses supplied by the test so they can run without Ollama.
+
+To compare Prompt Agent models, set `prompt_agent` in [models.toml](models.toml) to the installed tag you want to test, then run the same suite for each model with Ollama running.
+
+```powershell
+python -m unittest -v tests.test_prompt_agent_models
+```
 
 ## Streamlit trip planner
 
