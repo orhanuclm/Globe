@@ -30,6 +30,7 @@ class ChatReply(BaseModel):
     intent: Intent
     reply: str | None
     trip: dict | None
+    run_id: str | None
 
 
 @dataclass
@@ -47,8 +48,8 @@ def create_app(runs_directory: Path = Path("runs")) -> FastAPI:
     @app.post("/api/chat", response_model=ChatReply)
     def chat(payload: ChatMessage) -> ChatReply:
         """Send a traveler message. Reuse its conversation ID when answering a question."""
-        message = payload.message.strip()
-        if not message:
+        message = payload.message
+        if not message.strip():
             raise HTTPException(422, "Enter a message for Globe.")
 
         with conversations_lock:
@@ -60,14 +61,14 @@ def create_app(runs_directory: Path = Path("runs")) -> FastAPI:
             try:
                 result = conversation.agent.handle_prompt(message)
                 trip = None
-                if result.request_path is not None:
+                if result.ready_for_request_agent and result.request_path is not None:
                     trip = json.loads(result.request_path.read_text(encoding="utf-8"))
             except OllamaError as error:
                 raise HTTPException(503, str(error)) from error
             except (OSError, ValueError) as error:
                 logger.exception("Could not complete the Globe request.")
                 raise HTTPException(500, "Globe could not save or read the trip request.") from error
-        return ChatReply(intent=result.intent, reply=result.reply, trip=trip)
+        return ChatReply(intent=result.intent, reply=result.reply, trip=trip, run_id=result.run_id)
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
     def clear_conversation(conversation_id: UUID) -> Response:

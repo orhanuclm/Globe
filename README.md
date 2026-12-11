@@ -4,7 +4,7 @@ All Globe models run on the same computer as the application. Model downloads ar
 
 ## Model configuration
 
-Edit [models.toml](models.toml) and set each entry under `[models]` to an installed local Ollama tag. `greeting` selects the classifier and `prompt_agent` selects the trip extraction model. The terminal, FastAPI planner, and live model tests read the same file. Use `ollama list` to see the tags on your computer.
+Edit [models.toml](models.toml) and set each entry under `[models]` to an installed local Ollama tag. `greeting` selects the classifier and `prompt_agent` selects the model that checks for missing trip details. The terminal, FastAPI planner, and live model tests read the same file. Use `ollama list` to see the tags on your computer.
 
 ## Greeting Module
 
@@ -44,12 +44,12 @@ The suite sends 40 prompts per intent to the real model. It checks each label an
 
 ## Prompt Agent
 
-The Prompt Agent uses the Greeting Module's decision. A greeting gets the Greeting Module's reply. An unrelated request gets a fixed reply inviting the traveler to ask about routes. For a routing request, the model configured in `prompt_agent` extracts the trip details into JSON. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
+The Prompt Agent uses the Greeting Module's decision. A greeting gets the Greeting Module's reply. An unrelated request gets a fixed reply inviting the traveler to ask about routes. For a routing request, the model configured in `prompt_agent` checks whether the origin, destination, or travel date is missing. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
 
-Check `ollama list` for both configured models. Download any missing models during setup. For the default Prompt Agent tag, run the following command.
+Check `ollama list` for both configured models. Download any missing models during setup. For example, install `gemma4:e4b` with the following command.
 
 ```powershell
-ollama pull lfm3:latest
+ollama pull gemma4:e4b
 ```
 
 Start the conversation from the project directory.
@@ -58,11 +58,11 @@ Start the conversation from the project directory.
 python -m globe.prompt_agent
 ```
 
-1. Enter “Hi, find me the cheapest train to Barcelona tomorrow arriving by 18:00.” The agent keeps Barcelona, tomorrow, train travel, the arrival deadline and the cheapest-fare preference.
-2. The origin is missing, so Globe asks “Where are you leaving from?” Reply “Ciudad Real” in the same conversation.
-3. Globe saves `runs/<run_id>/prompts_request.json` and returns its path for the Request Agent. The JSON contains the extracted details and the traveler’s messages. It keeps relative date wording with the date of the message so the Request Agent can resolve “tomorrow” correctly.
+1. Enter “Hi, find me the cheapest train to Barcelona tomorrow arriving by 18:00.” Globe saves the original text to `runs/<run_id>/prompts_request.json`.
+2. The origin is missing, so Globe asks “Where are you leaving from?” Reply “Ciudad Real” in the same conversation. Globe reads the saved file and records `"origin": "Ciudad Real"` under `answers`.
+3. Once all required details have been supplied, Globe marks the file ready to hand off. The future Request Agent will read the prompt and answers and write a separate structured `request.json` for downstream agents.
 
-Python callers can keep a `PromptAgent` instance per conversation and call `handle_prompt` for each message. When `ready_for_request_agent` is true, the result includes the run ID and file path. Use `--runs-dir` to choose another folder in the terminal.
+Python callers can keep a `PromptAgent` instance per conversation and call `handle_prompt` for each message. The run ID and prompt file path are available during clarification. Wait for `ready_for_request_agent` before handing off the file. Use `--runs-dir` to choose another folder in the terminal.
 
 Run the handoff tests with `python -m unittest -v tests.test_prompt_agent`. These tests use model responses supplied by the test so they can run without Ollama.
 
@@ -87,7 +87,7 @@ Start the planner in a second terminal from the same directory and Python enviro
 python -m streamlit run streamlit_app.py
 ```
 
-Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. The planner displays the saved trip details and lets you download `prompts_request.json`.
+Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. The planner lets you download the original prompt and answers as `prompts_request.json` once clarification is complete.
 
 Streamlit sends the conversation to FastAPI on this computer. FastAPI uses the same local Prompt Agent as the terminal. The planner currently collects and saves trip requests. Journey results depend on the Router and Ranking Agents.
 

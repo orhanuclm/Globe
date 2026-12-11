@@ -19,16 +19,6 @@ EXAMPLES = {
     "Madrid to Valencia": "Find the fastest route from Madrid to Valencia tomorrow.",
     "Seville to Málaga": "Find a route from Seville to Málaga tomorrow arriving by 18:00.",
 }
-DETAIL_FIELDS = {
-    "travel_date": "Travel date",
-    "departure_time": "Departure",
-    "arrival_time": "Arrival",
-    "priorities": "Priority",
-    "allowed_modes": "Allowed modes",
-    "required_modes": "Required modes",
-    "excluded_modes": "Excluded modes",
-    "other_restrictions": "Other restrictions",
-}
 
 
 class PlannerError(RuntimeError):
@@ -79,30 +69,19 @@ def fill_example(prompt: str) -> None:
 
 
 def queue_message() -> None:
-    if message := st.session_state.trip_input.strip():
+    message = st.session_state.trip_input
+    if message.strip():
         st.session_state.pending_message = message
 
 
-def show_trip(trip: dict) -> None:
-    details = []
-    for field, label in DETAIL_FIELDS.items():
-        value = trip.get(field)
-        if value:
-            text = ", ".join(value) if isinstance(value, list) else value
-            details.append(f"<div><dt>{label}</dt><dd>{escape(text)}</dd></div>")
-    st.html(f"""
-        <div class="trip-card">
-          <h3>Trip request saved</h3>
-          <p class="endpoints">{escape(trip['origin'])} <span>→</span> {escape(trip['destination'])}</p>
-          <dl>{''.join(details)}</dl>
-        </div>
-    """)
+def show_trip(trip: dict, run_id: str | None) -> None:
+    st.html('<div class="trip-card"><h3>Trip request saved</h3></div>')
     st.download_button(
-        "Download JSON",
+        "Download prompt and answers",
         data=json.dumps(trip, ensure_ascii=False, indent=2) + "\n",
         file_name="prompts_request.json",
         mime="application/json",
-        key=f"download-{trip['run_id']}",
+        key=f"download-{run_id or trip.get('run_id')}",
         on_click="ignore",
     )
 
@@ -112,7 +91,7 @@ def show_turn(turn: dict) -> None:
         if turn.get("text"):
             st.html(f'<p class="message-copy">{escape(turn["text"])}</p>')
         if turn.get("trip"):
-            show_trip(turn["trip"])
+            show_trip(turn["trip"], turn.get("run_id"))
 
 
 def main() -> None:
@@ -195,6 +174,7 @@ def main() -> None:
                 state.failed = None
                 state.history.append({
                     "role": "assistant", "text": result.get("reply"), "trip": result.get("trip"),
+                    "run_id": result.get("run_id"),
                 })
         st.rerun()
 
