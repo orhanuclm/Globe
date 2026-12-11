@@ -2,11 +2,11 @@
 
 import argparse
 import json
-from contextlib import closing
 from dataclasses import asdict, dataclass
 from enum import StrEnum
-from http.client import HTTPConnection, HTTPException
 from random import choice
+
+from .ollama import OllamaError, post_json
 
 
 MODEL = "d3:2b"
@@ -51,45 +51,49 @@ class GreetingResult:
     prompt_for_agent: str | None = None
 
 
-class DecisionModelError(RuntimeError):
+class DecisionModelError(OllamaError):
     """Local Ollama could not provide a usable decision."""
 
 
-def _classify(prompt: str) -> Intent:
-    body = json.dumps({
-        "model": MODEL,
-        "state": prompt,
-        "questions": {"intent": INTENT_QUESTION},
-    }).encode("utf-8")
-
+def _classify(prompt: str, clarification_question: str | None = None) -> Intent:
+    state = prompt
+    question = INTENT_QUESTION
+    if clarification_question is not None:
+        state = {"clarification_question": clarification_question, "message": prompt}
+        question = {
+            "type": "choice",
+            "instructions": (
+                "Classify only the traveler's latest message in the message field. "
+                "Use the clarification question to recognize short answers to a pending trip."
+            ),
+            "criteria": {
+                **INTENT_QUESTION["criteria"],
+                Intent.ROUTING_REQUEST: (
+                    INTENT_QUESTION["criteria"][Intent.ROUTING_REQUEST]
+                    + " Also includes an answer to the clarification question, such as a "
+                    "city, date, departure time, or arrival time supplied by itself."
+                ),
+            },
+        }
     try:
-        # A direct loopback connection ignores proxy settings and never follows redirects.
-        with closing(HTTPConnection("127.0.0.1", 11434, timeout=120)) as ollama:
-            ollama.request("POST", "/v1/systemone", body, {"Content-Type": "application/json"})
-            with ollama.getresponse() as response:
-                if response.status == 404:
-                    raise DecisionModelError(
-                        f"Local Ollama could not find {MODEL} or the decision endpoint. "
-                        f"Use Ollama 0.40.9 or newer and run 'ollama pull {MODEL}' during setup."
-                    )
-                if response.status != 200:
-                    raise DecisionModelError(f"Local Ollama returned HTTP {response.status}.")
-                decision = json.load(response)
+        decision = post_json(
+            "/v1/systemone", {"model": MODEL, "state": state, "questions": {"intent": question}}
+        )
         return Intent(decision["answers"]["intent"]["choice"])
-    except TimeoutError as error:
-        raise DecisionModelError("Local Ollama timed out while classifying the message.") from error
-    except (OSError, HTTPException) as error:
-        raise DecisionModelError("Could not connect to local Ollama at 127.0.0.1:11434.") from error
+    except OllamaError as error:
+        raise DecisionModelError(str(error)) from error
     except (KeyError, TypeError, ValueError) as error:
         raise DecisionModelError("Local Ollama returned an invalid intent decision.") from error
 
 
-def handle_prompt(prompt: str) -> GreetingResult:
+def handle_prompt(
+    prompt: str, *, clarification_question: str | None = None
+) -> GreetingResult:
     """Return a predefined reply or the original prompt for the Prompt Agent."""
     if not prompt.strip():
         raise ValueError("Enter a message for Globe.")
 
-    intent = _classify(prompt)
+    intent = _classify(prompt, clarification_question)
     if intent is Intent.GREETING:
         return GreetingResult(intent=intent, reply=choice(GREETING_REPLIES))
     return GreetingResult(intent=intent, prompt_for_agent=prompt)
