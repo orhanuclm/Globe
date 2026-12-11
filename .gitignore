@@ -14,6 +14,9 @@ venv/
 # Local Ollama files if stored in the checkout
 /.ollama/
 
+# Local search records
+/runs/
+
 # Windows Explorer metadata
 Thumbs.db
 Desktop.ini

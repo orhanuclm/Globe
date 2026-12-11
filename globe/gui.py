@@ -1,0 +1,91 @@
+"""Serve Globe's local conversation API for the Streamlit planner."""
+
+import argparse
+import json
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from threading import Lock
+from uuid import UUID
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Response
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .greeting import Intent
+from .ollama import OllamaError
+from .prompt_agent import PromptAgent
+
+
+logger = logging.getLogger(__name__)
+
+
+class ChatMessage(BaseModel):
+    conversation_id: UUID
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class ChatReply(BaseModel):
+    intent: Intent
+    reply: str | None
+    trip: dict | None
+
+
+@dataclass
+class Conversation:
+    agent: PromptAgent
+    lock: Lock = field(default_factory=Lock)
+
+
+def create_app(runs_directory: Path = Path("runs")) -> FastAPI:
+    app = FastAPI(title="Globe", docs_url=None, redoc_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    conversations: dict[UUID, Conversation] = {}
+    conversations_lock = Lock()
+
+    @app.post("/api/chat", response_model=ChatReply)
+    def chat(payload: ChatMessage) -> ChatReply:
+        """Send a traveler message. Reuse its conversation ID when answering a question."""
+        message = payload.message.strip()
+        if not message:
+            raise HTTPException(422, "Enter a message for Globe.")
+
+        with conversations_lock:
+            if payload.conversation_id not in conversations:
+                conversations[payload.conversation_id] = Conversation(PromptAgent(runs_directory))
+            conversation = conversations[payload.conversation_id]
+
+        with conversation.lock:
+            try:
+                result = conversation.agent.handle_prompt(message)
+                trip = None
+                if result.request_path is not None:
+                    trip = json.loads(result.request_path.read_text(encoding="utf-8"))
+            except OllamaError as error:
+                raise HTTPException(503, str(error)) from error
+            except (OSError, ValueError) as error:
+                logger.exception("Could not complete the Globe request.")
+                raise HTTPException(500, "Globe could not save or read the trip request.") from error
+        return ChatReply(intent=result.intent, reply=result.reply, trip=trip)
+
+    @app.delete("/api/conversations/{conversation_id}", status_code=204)
+    def clear_conversation(conversation_id: UUID) -> Response:
+        """Clear pending trip details from memory."""
+        with conversations_lock:
+            conversations.pop(conversation_id, None)
+        return Response(status_code=204)
+
+    return app
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run Globe's local trip planner API.")
+    parser.add_argument("--port", type=int, default=8000, help="Local port for the API.")
+    parser.add_argument("--runs-dir", type=Path, default=Path("runs"), help="Search records directory.")
+    args = parser.parse_args()
+    uvicorn.run(create_app(args.runs_dir), host="127.0.0.1", port=args.port)
+
+
+if __name__ == "__main__":
+    main()

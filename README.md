@@ -37,3 +37,57 @@ python -m unittest -v tests.test_greeting
 ```
 
 The suite sends 40 prompts per intent to the real model. It checks each label and verifies that Globe returns a predefined reply for greetings or passes the original message to the Prompt Agent. Each prompt is reported individually, and inference can take several minutes.
+
+## Prompt Agent
+
+The Prompt Agent uses the Greeting Module's decision. A greeting gets the Greeting Module's reply. An unrelated request gets a fixed reply inviting the traveler to ask about routes. A routing request goes to the local `gemma4:e4b` model, which extracts the trip details into JSON. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
+
+With Ollama running and `d3:2b` installed, check `ollama list` for `gemma4:e4b`. If it is missing, download it during setup.
+
+```powershell
+ollama pull gemma4:e4b
+```
+
+Start the conversation from the project directory.
+
+```powershell
+python -m globe.prompt_agent
+```
+
+1. Enter “Hi, find me the cheapest train to Barcelona tomorrow arriving by 18:00.” The agent keeps Barcelona, tomorrow, train travel, the arrival deadline and the cheapest-fare preference.
+2. The origin is missing, so Globe asks “Where are you leaving from?” Reply “Ciudad Real” in the same conversation.
+3. Globe saves `runs/<run_id>/prompts_request.json` and returns its path for the Request Agent. The JSON contains the extracted details and the traveler’s messages. It keeps relative date wording with the date of the message so the Request Agent can resolve “tomorrow” correctly.
+
+Python callers can keep a `PromptAgent` instance per conversation and call `handle_prompt` for each message. When `ready_for_request_agent` is true, the result includes the run ID and file path. Use `--runs-dir` to choose another folder in the terminal.
+
+Run the handoff tests with `python -m unittest -v tests.test_prompt_agent`. These tests use model responses supplied by the test so they can run without Ollama.
+
+## Streamlit trip planner
+
+From the project directory, install the dependencies once with a standard Python 3.11 or newer environment. With local Ollama running, start FastAPI in the first terminal.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m globe.gui
+```
+
+Start the planner in a second terminal from the same directory and Python environment.
+
+```powershell
+python -m streamlit run streamlit_app.py
+```
+
+Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. The planner displays the saved trip details and lets you download `prompts_request.json`.
+
+Streamlit sends the conversation to FastAPI on this computer. FastAPI uses the same local Prompt Agent as the terminal. The planner currently collects and saves trip requests. Journey results depend on the Router and Ranking Agents.
+
+To try the same conversation directly through FastAPI, reuse one conversation ID for both messages.
+
+```powershell
+$tripId = [guid]::NewGuid().ToString()
+$tripUrl = 'http://127.0.0.1:8000/api/chat'
+foreach ($tripMessage in @('Find me the cheapest train to Barcelona tomorrow', 'Ciudad Real')) {
+    $tripBody = @{ conversation_id = $tripId; message = $tripMessage } | ConvertTo-Json
+    Invoke-RestMethod -Uri $tripUrl -Method Post -ContentType 'application/json' -Body $tripBody
+}
+```

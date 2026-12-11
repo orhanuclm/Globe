@@ -14,7 +14,7 @@ from .ollama import OllamaError, post_json
 
 
 MODEL = "gemma4:e4b"
-NON_ROUTING_REPLY = "I can't answer that question. Do you have a question about travel routes?"
+NON_ROUTING_REPLY = "I can't answer that question mate. Do you have a question about travel routes?"
 REQUIRED_QUESTIONS = {
     "origin": "Where are you leaving from?",
     "destination": "Where would you like to go?",

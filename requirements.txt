@@ -1,0 +1,3 @@
+fastapi>=0.119,<1
+streamlit>=1.51,<2
+uvicorn>=0.32,<1

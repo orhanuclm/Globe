@@ -1,5 +1,7 @@
 # Globe project guidance
 
+Use C:\Users\Orions\OneDrive\Documents\code\globe for Globe project changes.
+
 Globe is a Multi-Agent Systems course project. A traveler describes a trip in plain English. Globe searches timetable data, builds journeys that can actually be taken, and recommends the best eligible option it finds. A fictional timetable is sufficient for the first version.
 
 This is the owner's first multi-agent project. Explain each step in plain English. Whenever building an agent, walk through one concrete example of what it receives, what it decides, and what it passes to the next step.
