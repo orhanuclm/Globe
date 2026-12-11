@@ -1,5 +1,8 @@
 Greeting Module
 
+-Add Ollama Checker, Starter
+-Restore the tests
+
 DONE    -Commit tests for d3:4b
 DONE    -Test d3:2b models accuracy for advanced speed 
 

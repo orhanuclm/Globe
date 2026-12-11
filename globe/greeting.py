@@ -69,8 +69,8 @@ def _classify(prompt: str) -> Intent:
             with ollama.getresponse() as response:
                 if response.status == 404:
                     raise DecisionModelError(
-                        "Local Ollama could not find d3:4b or the decision endpoint. "
-                        "Use Ollama 0.40.9 or newer and run 'ollama pull d3:4b' during setup."
+                        f"Local Ollama could not find {MODEL} or the decision endpoint. "
+                        f"Use Ollama 0.40.9 or newer and run 'ollama pull {MODEL}' during setup."
                     )
                 if response.status != 200:
                     raise DecisionModelError(f"Local Ollama returned HTTP {response.status}.")
@@ -96,7 +96,7 @@ def handle_prompt(prompt: str) -> GreetingResult:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Classify a Globe message using local D3 4B.")
+    parser = argparse.ArgumentParser(description=f"Classify a Globe message using local {MODEL}.")
     parser.add_argument("prompt", help="The traveler's message, in quotes.")
     args = parser.parse_args()
     try:
