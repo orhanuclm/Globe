@@ -1,8 +1,13 @@
+**Request Agent**
+
+-Examine request-json.md File
+    Decide for file format attributes
+
+
 **Prompt Agent**
 
 DONE    -Test Prompt Agent Model lfm3:latest
 -Test Ollama workflow with Gemma4:e4b
--
 
 
 **Greeting Module**
