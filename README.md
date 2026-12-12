@@ -72,6 +72,51 @@ To compare Prompt Agent models, set `prompt_agent` in [models.toml](models.toml)
 python -m unittest -v tests.test_prompt_agent_models
 ```
 
+<<<<<<< Updated upstream
+=======
+## Request Agent
+
+In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The Router Agent receives the resulting [`request.json` format](docs/request-json.md).
+
+To process an existing file directly, pass its path from the project directory.
+
+```powershell
+python -m globe.request_agent "runs/<run_id>/prompts_request.json"
+```
+
+Add `--reference-date YYYY-MM-DD` to supply the message date for an older file without saved dates. Python callers can use `globe.request_agent.create_request`, which returns the path of the new file.
+
+The [20 saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
+
+```powershell
+python -m unittest -v tests.test_request_agent_models
+```
+
+## Mock timetable
+
+Globe uses a fictional SQLite database in `data/globe.sqlite3`. It contains 22 cities, 120 direct paths and 80 paths with changes. The default 98,280 departures cover 12 December 2026 through 9 June 2027. The [database guide](docs/database-plan.md) explains the tables, the Ciudad Real → Barcelona example and the planned FastAPI connections. The trip planner currently stops at `request.json`.
+
+The generated database stays out of Git because it can contain local search history. On a fresh checkout, create it once from the project directory. This uses Python's SQLite module and local time zone data. It works offline without Ollama.
+
+```powershell
+python -m globe.database
+```
+
+With the file present, use Python 3.12 or newer to inspect the two pre-made paths from Ciudad Real (`CIR`) to Barcelona (`BCN`) and their ordered connections.
+
+```powershell
+python -m sqlite3 data/globe.sqlite3 "SELECT route_id,position,connection_id FROM routes JOIN route_legs USING (route_id) WHERE origin_id='CIR' AND destination_id='BCN' ORDER BY route_id,position;"
+```
+
+The generator refuses to overwrite an existing file. For a different date range, choose a new file.
+
+```powershell
+python -m globe.database --output data/summer.sqlite3 --start 2027-07-01 --days 31
+```
+
+Edit [the fictional network and schedules](globe/mock_network.py) to change the inputs. The [SQL schema](globe/schema.sql) defines the database structure. Run `python -m unittest -v tests.test_database` to check the network and example journeys in temporary databases.
+
+>>>>>>> Stashed changes
 ## Streamlit trip planner
 
 From the project directory, install the dependencies once with a standard Python 3.11 or newer environment. With local Ollama running, start FastAPI in the first terminal.

@@ -17,6 +17,9 @@ venv/
 # Local search records
 /runs/
 
+# Generated SQLite timetables, search results and journal files
+/data/*.sqlite3*
+
 # Windows Explorer metadata
 Thumbs.db
 Desktop.ini
