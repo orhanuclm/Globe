@@ -19,9 +19,10 @@ STOP_KINDS = {"train": "station", "bus": "bus_stop", "flight": "airport", "ferry
 Links = dict[str, tuple[str, int, int]]
 
 
-def connect(path: Path) -> sqlite3.Connection:
+def connect(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
     """Open an existing file. SQLite needs foreign keys enabled on each connection."""
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)
+    mode = "ro" if read_only else "rw"
+    db = sqlite3.connect(path.resolve().as_uri() + f"?mode={mode}", uri=True)
     db.execute("PRAGMA foreign_keys = ON")
     return db
 

@@ -72,11 +72,11 @@ To compare Prompt Agent models, set `prompt_agent` in [models.toml](models.toml)
 python -m unittest -v tests.test_prompt_agent_models
 ```
 
-<<<<<<< Updated upstream
-=======
-## Request Agent
+## Request Agent (when available)
 
-In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The Router Agent receives the resulting [`request.json` format](docs/request-json.md).
+The following commands apply to checkouts that contain `globe/request_agent.py`. This checkout saves `prompts_request.json`. The [timetable API](#timetable-api) works independently of the Request Agent.
+
+In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The Router Agent will receive the resulting `request.json`.
 
 To process an existing file directly, pass its path from the project directory.
 
@@ -86,7 +86,7 @@ python -m globe.request_agent "runs/<run_id>/prompts_request.json"
 
 Add `--reference-date YYYY-MM-DD` to supply the message date for an older file without saved dates. Python callers can use `globe.request_agent.create_request`, which returns the path of the new file.
 
-The [20 saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
+The 20 saved examples in `tests/fixtures/request_agent` each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
 
 ```powershell
 python -m unittest -v tests.test_request_agent_models
@@ -94,7 +94,7 @@ python -m unittest -v tests.test_request_agent_models
 
 ## Mock timetable
 
-Globe uses a fictional SQLite database in `data/globe.sqlite3`. It contains 22 cities, 120 direct paths and 80 paths with changes. The default 98,280 departures cover 12 December 2026 through 9 June 2027. The [database guide](docs/database-plan.md) explains the tables, the Ciudad Real → Barcelona example and the planned FastAPI connections. The trip planner currently stops at `request.json`.
+Globe uses a fictional SQLite database in `data/globe.sqlite3`. It contains 22 cities, 120 direct paths and 80 paths with changes. The default 98,280 departures cover 12 December 2026 through 9 June 2027. The [database guide](docs/database-plan.md) explains the tables, the Ciudad Real → Barcelona example and the FastAPI connections.
 
 The generated database stays out of Git because it can contain local search history. On a fresh checkout, create it once from the project directory. This uses Python's SQLite module and local time zone data. It works offline without Ollama.
 
@@ -116,7 +116,36 @@ python -m globe.database --output data/summer.sqlite3 --start 2027-07-01 --days 
 
 Edit [the fictional network and schedules](globe/mock_network.py) to change the inputs. The [SQL schema](globe/schema.sql) defines the database structure. Run `python -m unittest -v tests.test_database` to check the network and example journeys in temporary databases.
 
->>>>>>> Stashed changes
+## Timetable API
+
+Open [database health](http://127.0.0.1:8000/api/health) to check the running server, database counts and available dates. If the server is stopped, run the following command from the project directory with the virtual environment active. SQLite opens the existing file when needed. Timetable lookups work without Ollama or Streamlit.
+
+```powershell
+python -m globe.gui
+```
+
+Use `--database data/summer.sqlite3` to select another existing file. Globe listens on `127.0.0.1:8000` by default. The [API schema](http://127.0.0.1:8000/openapi.json) describes the request and response fields.
+
+### Try the Ciudad Real to Barcelona example
+
+Run this in a second PowerShell terminal. The first call finds pre-made paths for the day. The second uses their connection IDs to retrieve actual departures. Both calls leave the database unchanged.
+
+```powershell
+$base = 'http://127.0.0.1:8000/api'
+$paths = Invoke-RestMethod -Uri "$base/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13"
+$paths.routes | ConvertTo-Json -Depth 5
+
+$body = @{ connection_ids = $paths.connection_ids; start_date = $paths.date } | ConvertTo-Json
+$timetable = Invoke-RestMethod -Uri "$base/timetable/lookup" -Method Post -ContentType 'application/json' -Body $body
+$timetable.services | Format-Table connection_id, mode, departure_local, arrival_local, fare_cents
+$timetable.stops | Format-Table
+$timetable.transfers | Format-Table
+```
+
+Expect two paths and nine departures across three connections. The direct train costs 5,500 cents (€55). The 14:00 train to Madrid arrives at 15:00. Madrid Atocha requires 20 minutes to change, so the 15:10 train leaves too early. The 15:30 train reaches Barcelona at 18:00 for a combined €40. The API returns the facts needed for this comparison. Selecting and ranking journeys is future agent work.
+
+Run `python -m unittest -v tests.test_timetable_api` to test the HTTP endpoints against temporary SQLite databases.
+
 ## Streamlit trip planner
 
 From the project directory, install the dependencies once with a standard Python 3.11 or newer environment. With local Ollama running, start FastAPI in the first terminal.

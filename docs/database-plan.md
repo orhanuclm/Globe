@@ -1,8 +1,8 @@
 # Globe database and FastAPI plan
 
-**Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py) and [database generator](../globe/database.py). See the [setup instructions](../README.md#mock-timetable). All data is fictional.
+**Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py), [database generator](../globe/database.py) and [FastAPI timetable endpoints](../globe/timetable_api.py). See the [setup instructions](../README.md#mock-timetable) and [PowerShell example](../README.md#try-the-ciudad-real-to-barcelona-example). All data is fictional.
 
-**Planned** — connect the database to Globe's local FastAPI application, test the timetable endpoints, then build the Router Agent, Ranking Agent and Business Integration dashboard. The search tables start empty.
+**Planned** — the Router Agent, Ranking Agent and Business Integration dashboard. The search tables start empty.
 
 ## What counts as one of the 200 routes?
 
@@ -15,7 +15,7 @@ A **route** is an ordered list of cities in one direction. A **service** is one 
 | Barcelona → Ciudad Real | A third route, in the opposite direction |
 | Three trains and a bus on the direct route | Four services on the same route |
 
-The database contains **120 direct routes and 80 routes with changes**. The 22 cities include Ciudad Real, Madrid, Barcelona, Paris, Amsterdam, Prague and the cities in the [existing request examples](../tests/fixtures/request_agent/). “Prag” and “Praha” share Prague's ID, `PRG`. A path like `BCN-LYS-PAR-BRU-AMS` crosses borders and uses four connections.
+The database contains **120 direct routes and 80 routes with changes**. The 22 cities include Ciudad Real, Madrid, Barcelona, Paris, Amsterdam and Prague. “Prag” and “Praha” share Prague's ID, `PRG`. A path like `BCN-LYS-PAR-BRU-AMS` crosses borders and uses four connections.
 
 By default, 546 departures per day for 180 days give 98,280 services. The generator assigns IDs from the date, connection, mode and local departure time. The €55 train in the example is `2026-12-13-CIR-BCN-train-1400`. Changing its fare leaves that ID intact.
 
@@ -67,7 +67,7 @@ The two extra tables, `search_services` and `journey_legs`, let the dashboard di
 
 ## First lookup for the Router Agent
 
-Resolve the two city names using `city_aliases`. For Ciudad Real and Barcelona, FastAPI will query the pre-made `routes` table first and return the ordered legs. This example can be run against the current database.
+FastAPI resolves the two city names using `city_aliases`, checks the pre-made `routes` table first and returns the ordered legs. This example can be run against the current database.
 
 ```sql
 SELECT r.route_id, l.position, l.connection_id
@@ -84,23 +84,50 @@ ORDER BY r.route_id, l.position;
 
 The next lookup only needs services on these three connections for the relevant dates. Both paths remain candidates at this stage, even for a train-only request.
 
-## FastAPI calls in search order
+## Available FastAPI calls
 
-The [current API](../globe/gui.py) already handles chat. The other calls below are proposed. A `GET` reads data, a `POST` submits work or a lookup, and a `PATCH` changes one field in this plan.
+The [local server](../globe/gui.py) opens one SQLite connection per timetable request and closes it after the response data is ready. A missing database leaves the chat endpoint available. Globe never generates a database during an API request.
 
 | Caller | API call | What comes back |
 | --- | --- | --- |
-| Planner or terminal | `POST /api/chat` | A clarification or the completed [request](request-json.md) and its `run_id`. |
+| Planner or terminal | `POST /api/chat` | A reply or a completed prompt and answers with their `run_id`. |
+| Terminal or browser | `GET /api/health` | Counts of cities, routes and services, plus the first and last departure dates. |
+| Terminal or future Router Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13` | Pre-made paths, ordered legs, local departure counts for the day and the distinct connection IDs. Only the first leg must have a departure on this date. |
+| Terminal or future Router Agent | `POST /api/timetable/lookup` | All modes, service IDs, station and stop details, local and UTC times, fares in euro cents and relevant transfer rules. |
+
+### Timetable lookup body
+
+```json
+{
+  "connection_ids": ["CIR-BCN", "CIR-MAD", "MAD-BCN"],
+  "start_date": "2026-12-13"
+}
+```
+
+The default looks up one local departure day. An arrival after midnight stays with its departure. To include onward services leaving the next day, set `end_date` to `2026-12-14`. Both dates are inclusive. Check transfer times using UTC timestamps so clock changes are handled correctly.
+
+Omitting `run_id` gives a read-only preview. When you supply a new `run_id`, the first lookup creates a running search using `start_date` as its travel date. Start with the requested travel day. Each returned service and its fare is saved once per run in `search_services`. Repeated calls reuse that fare. The future search workflow will set candidate counts, save journey results and close the run.
+
+| Response | Meaning |
+| --- | --- |
+| 200 with an empty `routes` list | Known cities, with reason `no_pre_made_path` or `no_departures` on that date. |
+| 404 | Unknown city or connection ID. |
+| 409 | The run is closed or the lookup starts before its travel date. |
+| 422 | Invalid input, identical endpoints or dates outside the timetable. |
+| 503 | The local database is missing, unavailable or has no timetable. |
+
+## Planned calls
+
+| Caller | API call | What comes back |
+| --- | --- | --- |
 | Planner or terminal | `POST /api/runs/{run_id}/search` | Starts the search from the saved request and returns its status. |
-| Router Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13` | Pre-made paths with ordered connections and service availability for the travel day. Include all modes. |
-| Router Agent | `POST /api/timetable/lookup` | For the run ID, connection IDs and date range, return services, fares, stops and transfer rules. Record the returned departures in `search_services`. Include next-day services for overnight changes. |
 | Planner and dashboard | `GET /api/runs/{run_id}/results` | Search status, feasible counts, ranked options, winning option ID and chart values. If none qualify, return the recorded reasons. |
 | Local demonstration | `PATCH /api/services/{service_id}/fare` | Validates and saves a new fare in cents for that departure. |
 | Local demonstration | `POST /api/runs/{run_id}/repeat` | Repeats the saved request against the updated timetable and returns a new run ID. |
 
 ### How a search becomes a dashboard
 
-1. The existing agents save `prompts_request.json` and `request.json` in `runs/<run_id>/`. The planner starts the search once the request is complete.
+1. The Prompt Agent saves `prompts_request.json` in `runs/<run_id>/`. Once the Request Agent supplies `request.json` there, the planner can start the search.
 2. The Router Agent reads `request.json` and asks FastAPI for the pre-made paths first. The first departure must fall on the travel date in the origin city's time zone. Save candidates for the endpoints and day in `selected_routes.json` before considering modes or price. Then check named stops, time constraints and transfers, saving complete feasible journeys in `matching_routes.json`.
 3. The Ranking Agent applies the mode restrictions and required intermediate cities, then sorts eligible journeys by the requested preferences. It writes `routes_list.json`. The Prompt Agent uses that file to describe the winner and alternatives.
 4. FastAPI uses the option ID to match each feasible journey with its rank, if any. It saves these rows and marks the run complete in one transaction, so the finished search appears all at once. A blank rank means a feasible journey failed a restriction. The API returns the first ranked option as the recommendation.
@@ -149,6 +176,6 @@ For a lookup of all departures on those three connections on 13 December, the da
 
 1. **Database complete.** The [database tests](../tests/test_database.py) check invalid references, duplicate paths and negative fares.
 2. **Mock data complete.** The tests verify 200 paths, dated services, city aliases, connections, transfer rules and repeatable IDs.
-3. **Test FastAPI before the Router Agent.** Query Ciudad Real → Barcelona directly. Verify both paths, the actual stops, times, prices and change rules. Distinguish an unknown city, a missing path and a date outside timetable coverage.
-4. **Connect the agents.** Check the five records against the worked example. Test a missed transfer, an overnight change, a named station and a search with no eligible journeys. Decide how to handle an exact `at` time with no matching service, as flagged in the [request format](request-json.md#open-decisions).
+3. **FastAPI connection complete.** The [HTTP tests](../tests/test_timetable_api.py) verify both paths, the actual stops, times, prices and change rules. They distinguish an unknown city, a missing path and a date outside timetable coverage.
+4. **Connect the agents.** Check the five records against the worked example. Test a missed transfer, an overnight change, a named station and a search with no eligible journeys. Decide how to handle an exact `at` time with no matching service.
 5. **Verify the course demo.** Run the same trip through the API and Streamlit. Compare option IDs, times, fares and rank. Change the fare and verify that the chart and recommendation switch together.

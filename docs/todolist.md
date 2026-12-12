@@ -1,10 +1,8 @@
-<<<<<<< Updated upstream
-=======
 **Route Agent**
 
 DONE    -Create Route Agent Mock Database with SQL
-    -Create FastAPI Connection of Route Agent
-    -Test FastAPI Connection of Route Agent with Mock Data
+DONE    -Connect FastAPI to the route database
+DONE    -Test FastAPI with the mock timetable
 
 **Request Agent**
 
@@ -16,7 +14,6 @@ DONE    -Examine request-json.md File
 DONE        Decide for file format attributes
 
 
->>>>>>> Stashed changes
 **Prompt Agent**
 
 DONE    -Test Prompt Agent Model lfm3:latest

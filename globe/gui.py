@@ -1,4 +1,4 @@
-"""Serve Globe's local conversation API for the Streamlit planner."""
+"""Serve Globe's local conversation and timetable APIs."""
 
 import argparse
 import json
@@ -13,9 +13,11 @@ from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .database import DEFAULT_DATABASE
 from .greeting import Intent
 from .ollama import OllamaError
 from .prompt_agent import PromptAgent
+from .timetable_api import timetable_router
 
 
 logger = logging.getLogger(__name__)
@@ -39,9 +41,10 @@ class Conversation:
     lock: Lock = field(default_factory=Lock)
 
 
-def create_app(runs_directory: Path = Path("runs")) -> FastAPI:
+def create_app(runs_directory: Path = Path("runs"), database_path: Path = DEFAULT_DATABASE) -> FastAPI:
     app = FastAPI(title="Globe", docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.include_router(timetable_router(database_path))
     conversations: dict[UUID, Conversation] = {}
     conversations_lock = Lock()
 
@@ -84,8 +87,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Globe's local trip planner API.")
     parser.add_argument("--port", type=int, default=8000, help="Local port for the API.")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"), help="Search records directory.")
+    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE, help="Existing SQLite timetable file.")
     args = parser.parse_args()
-    uvicorn.run(create_app(args.runs_dir), host="127.0.0.1", port=args.port)
+    uvicorn.run(create_app(args.runs_dir, args.database), host="127.0.0.1", port=args.port)
 
 
 if __name__ == "__main__":
