@@ -1,0 +1,17 @@
+{
+  "run_id": "15_exclude_flights",
+  "origin": {
+    "city": "Barcelona"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2026-12-13",
+  "time_constraints": [],
+  "restrictions": {
+    "excluded_modes": [
+      "flight"
+    ]
+  },
+  "preferences": []
+}

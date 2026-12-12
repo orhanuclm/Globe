@@ -4,12 +4,15 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
 from .config import get_model
 from .greeting import GreetingResult, Intent, handle_prompt as classify_prompt
 from .ollama import OllamaError, post_json
+from .request_agent import create_request
+from .search_files import write_json
 
 
 NON_ROUTING_REPLY = "I can't answer that question. Do you have a question about travel routes?"
@@ -50,6 +53,7 @@ class PromptResult:
     reply: str | None = None
     run_id: str | None = None
     request_path: Path | None = None
+    structured_request_path: Path | None = None
 
     @property
     def ready_for_request_agent(self) -> bool:
@@ -84,32 +88,22 @@ def _check_clarification(request: dict, latest_answer_to: str | None) -> tuple[s
     return missing, decision["latest_answer_unusable"]
 
 
-def _save_prompt(request_path: Path, request: dict) -> None:
-    request_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = request_path.with_suffix(".tmp")
-    try:
-        temporary_path.write_text(
-            json.dumps(request, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        temporary_path.replace(request_path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
-
-
 class PromptAgent:
     """Keep the pending trip for one conversation."""
 
-    def __init__(self, runs_directory: Path = Path("runs")) -> None:
+    def __init__(self, runs_directory: Path = Path("runs"), *, build_request: bool = False) -> None:
         self._runs_directory = runs_directory.resolve()
+        self._build_request = build_request
         self._run_id: str | None = None
         self._pending_field: str | None = None
 
     def handle_prompt(self, message: str) -> PromptResult:
+        received_on = date.today()
         question = REQUIRED_QUESTIONS.get(self._pending_field) if self._pending_field else None
         greeting = classify_prompt(message, clarification_question=question)
-        return self.handle_result(greeting)
+        return self.handle_result(greeting, received_on=received_on)
 
-    def handle_result(self, greeting: GreetingResult) -> PromptResult:
+    def handle_result(self, greeting: GreetingResult, *, received_on: date | None = None) -> PromptResult:
         """Process the Greeting Module's decision for the latest message."""
         if greeting.intent is Intent.GREETING:
             return PromptResult(greeting.intent, reply=greeting.reply)
@@ -119,13 +113,26 @@ class PromptAgent:
         message = greeting.prompt_for_agent
         if message is None or not message.strip():
             raise ValueError("A routing decision must include the traveler's message.")
+        message_date = (received_on or date.today()).isoformat()
+        pending_field = self._pending_field
         run_id = self._run_id or uuid4().hex
         request_path = self._runs_directory / run_id / "prompts_request.json"
-        pending_field = self._pending_field
-        if pending_field is None:
+        if self._run_id is None:
             request = {"prompt": message, "answers": {}}
         else:
             request = json.loads(request_path.read_text(encoding="utf-8"))
+        if pending_field is None and request["prompt"] != message:
+            run_id = uuid4().hex
+            request_path = self._runs_directory / run_id / "prompts_request.json"
+            request = {"prompt": message, "answers": {}}
+
+        message_dates = request.pop("message_dates", {})
+        if pending_field is None:
+            message_dates.setdefault("prompt", message_date)
+        else:
+            if request["answers"].get(pending_field) != message:
+                message_dates[pending_field] = message_date
+            message_dates.setdefault(pending_field, message_date)
             request["answers"][pending_field] = message
 
         missing, unusable = _check_clarification(request, pending_field)
@@ -135,10 +142,16 @@ class PromptAgent:
         unanswered = missing.difference(request["answers"])
         next_field = next((field for field in REQUIRED_QUESTIONS if field in unanswered), None)
         question = REQUIRED_QUESTIONS[next_field] if next_field is not None else None
-        _save_prompt(request_path, request)
+        request_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json(request_path, {**request, "message_dates": message_dates})
+        structured_request_path = None
+        if next_field is None and self._build_request:
+            # Keep the saved handoff and current question available if extraction fails.
+            self._run_id = run_id
+            structured_request_path = create_request(request_path)
         self._run_id = run_id if next_field is not None else None
         self._pending_field = next_field
-        return PromptResult(greeting.intent, question, run_id, request_path)
+        return PromptResult(greeting.intent, question, run_id, request_path, structured_request_path)
 
 
 def main() -> None:
@@ -147,7 +160,7 @@ def main() -> None:
         "--runs-dir", type=Path, default=Path("runs"), help="Directory for search records."
     )
     args = parser.parse_args()
-    agent = PromptAgent(args.runs_dir)
+    agent = PromptAgent(args.runs_dir, build_request=True)
     while True:
         try:
             message = input("You: ")
@@ -160,8 +173,8 @@ def main() -> None:
             continue
         if result.reply is not None:
             print(f"Globe: {result.reply}")
-        if result.ready_for_request_agent:
-            print(f"Globe saved the request to {result.request_path}")
+        if result.structured_request_path is not None:
+            print(f"Globe saved the request to {result.structured_request_path}")
 
 
 if __name__ == "__main__":

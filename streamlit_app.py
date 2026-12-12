@@ -25,7 +25,7 @@ class PlannerError(RuntimeError):
     """The local API could not process a request."""
 
 
-def api_request(method: str, path: str, data: dict | None = None, timeout: int = 250) -> dict:
+def api_request(method: str, path: str, data: dict | None = None, timeout: int = 370) -> dict:
     headers = {"Content-Type": "application/json"} if data is not None else {}
     body = json.dumps(data).encode("utf-8") if data is not None else None
     try:
@@ -74,7 +74,7 @@ def queue_message() -> None:
         st.session_state.pending_message = message
 
 
-def show_trip(trip: dict, run_id: str | None) -> None:
+def show_trip(trip: dict, request: dict | None, run_id: str | None) -> None:
     st.html('<div class="trip-card"><h3>Trip request saved</h3></div>')
     st.download_button(
         "Download prompt and answers",
@@ -84,6 +84,15 @@ def show_trip(trip: dict, run_id: str | None) -> None:
         key=f"download-{run_id or trip.get('run_id')}",
         on_click="ignore",
     )
+    if request is not None:
+        st.download_button(
+            "Download structured request",
+            data=json.dumps(request, ensure_ascii=False, indent=2) + "\n",
+            file_name="request.json",
+            mime="application/json",
+            key=f"request-{run_id}",
+            on_click="ignore",
+        )
 
 
 def show_turn(turn: dict) -> None:
@@ -91,7 +100,7 @@ def show_turn(turn: dict) -> None:
         if turn.get("text"):
             st.html(f'<p class="message-copy">{escape(turn["text"])}</p>')
         if turn.get("trip"):
-            show_trip(turn["trip"], turn.get("run_id"))
+            show_trip(turn["trip"], turn.get("request"), turn.get("run_id"))
 
 
 def main() -> None:
@@ -174,7 +183,7 @@ def main() -> None:
                 state.failed = None
                 state.history.append({
                     "role": "assistant", "text": result.get("reply"), "trip": result.get("trip"),
-                    "run_id": result.get("run_id"),
+                    "run_id": result.get("run_id"), "request": result.get("request"),
                 })
         st.rerun()
 

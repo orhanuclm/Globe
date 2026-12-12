@@ -1,0 +1,14 @@
+{
+  "prompt": "find me trains i dont like busses and planes",
+  "answers": {
+    "origin": "ciudad real",
+    "destination": "madrid",
+    "travel_date": "5 days later"
+  },
+  "message_dates": {
+    "prompt": "2026-12-12",
+    "origin": "2026-12-12",
+    "destination": "2026-12-12",
+    "travel_date": "2026-12-12"
+  }
+}

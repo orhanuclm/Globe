@@ -17,6 +17,7 @@ from .database import DEFAULT_DATABASE
 from .greeting import Intent
 from .ollama import OllamaError
 from .prompt_agent import PromptAgent
+from .request_agent import RequestError
 from .timetable_api import timetable_router
 
 
@@ -33,6 +34,7 @@ class ChatReply(BaseModel):
     reply: str | None
     trip: dict | None
     run_id: str | None
+    request: dict | None
 
 
 @dataclass
@@ -57,21 +59,29 @@ def create_app(runs_directory: Path = Path("runs"), database_path: Path = DEFAUL
 
         with conversations_lock:
             if payload.conversation_id not in conversations:
-                conversations[payload.conversation_id] = Conversation(PromptAgent(runs_directory))
+                conversations[payload.conversation_id] = Conversation(
+                    PromptAgent(runs_directory, build_request=True)
+                )
             conversation = conversations[payload.conversation_id]
 
         with conversation.lock:
             try:
                 result = conversation.agent.handle_prompt(message)
                 trip = None
-                if result.ready_for_request_agent and result.request_path is not None:
+                request = None
+                if result.structured_request_path is not None and result.request_path is not None:
                     trip = json.loads(result.request_path.read_text(encoding="utf-8"))
+                    request = json.loads(result.structured_request_path.read_text(encoding="utf-8"))
             except OllamaError as error:
                 raise HTTPException(503, str(error)) from error
+            except RequestError as error:
+                raise HTTPException(422, str(error)) from error
             except (OSError, ValueError) as error:
                 logger.exception("Could not complete the Globe request.")
                 raise HTTPException(500, "Globe could not save or read the trip request.") from error
-        return ChatReply(intent=result.intent, reply=result.reply, trip=trip, run_id=result.run_id)
+        return ChatReply(
+            intent=result.intent, reply=result.reply, trip=trip, run_id=result.run_id, request=request,
+        )
 
     @app.delete("/api/conversations/{conversation_id}", status_code=204)
     def clear_conversation(conversation_id: UUID) -> Response:

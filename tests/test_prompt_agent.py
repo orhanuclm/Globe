@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -28,6 +29,14 @@ class PromptAgentTest(unittest.TestCase):
     def send(self, message: str) -> PromptResult:
         return self.agent.handle_result(GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent=message))
 
+    def saved_messages(self, path: Path) -> dict:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        message_dates = record.pop("message_dates")
+        self.assertEqual(set(message_dates), {"prompt", *record["answers"]})
+        for value in message_dates.values():
+            self.assertEqual(date.fromisoformat(value).isoformat(), value)
+        return record
+
     @patch("globe.prompt_agent.post_json")
     @patch("globe.prompt_agent.classify_prompt")
     def test_clarification_updates_the_same_prompt_file(self, classify, ollama) -> None:
@@ -46,17 +55,17 @@ class PromptAgentTest(unittest.TestCase):
         self.assertTrue(pending.run_id)
         path = self.runs / pending.run_id / "prompts_request.json"
         self.assertEqual(pending.request_path, path)
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"prompt": prompt, "answers": {}})
+        self.assertEqual(self.saved_messages(path), {"prompt": prompt, "answers": {}})
         self.assertEqual(self.agent.handle_prompt("Hi").reply, "Hello!")
         self.assertEqual(self.agent.handle_prompt("Tell me a joke.").reply, NON_ROUTING_REPLY)
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"prompt": prompt, "answers": {}})
+        self.assertEqual(self.saved_messages(path), {"prompt": prompt, "answers": {}})
 
         complete = self.agent.handle_prompt("Ciudad Real")
         classify.assert_called_with("Ciudad Real", clarification_question=pending.reply)
         self.assertTrue(complete.ready_for_request_agent)
         self.assertEqual((complete.run_id, complete.request_path), (pending.run_id, path))
         saved = {"prompt": prompt, "answers": {"origin": "Ciudad Real"}}
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), saved)
+        self.assertEqual(self.saved_messages(path), saved)
         model_input = json.loads(ollama.call_args.args[1]["messages"][-1]["content"])
         self.assertEqual(model_input, {**saved, "latest_answer_to": "origin"})
         self.assertEqual(list(path.parent.iterdir()), [path])
@@ -71,7 +80,7 @@ class PromptAgentTest(unittest.TestCase):
 
         next_question = self.send("Madrid")
         self.assertEqual(next_question.reply, "Where would you like to go?")
-        self.assertEqual(json.loads(pending.request_path.read_text(encoding="utf-8")), {
+        self.assertEqual(self.saved_messages(pending.request_path), {
             "prompt": prompt, "answers": {"origin": "Madrid"},
         })
 
@@ -79,7 +88,7 @@ class PromptAgentTest(unittest.TestCase):
         complete = self.send("Tomorrow")
         self.assertTrue(complete.ready_for_request_agent)
         self.assertEqual(complete.request_path, pending.request_path)
-        self.assertEqual(json.loads(complete.request_path.read_text(encoding="utf-8")), {
+        self.assertEqual(self.saved_messages(complete.request_path), {
             "prompt": prompt, "answers": {
                 "origin": "Madrid", "destination": "Barcelona", "travel_date": "Tomorrow",
             },
@@ -97,7 +106,7 @@ class PromptAgentTest(unittest.TestCase):
 
         complete = self.send("Ciudad Real")
         self.assertEqual(complete.request_path, initial.request_path)
-        self.assertEqual(json.loads(complete.request_path.read_text(encoding="utf-8")), {
+        self.assertEqual(self.saved_messages(complete.request_path), {
             "prompt": "Train to Barcelona tomorrow.", "answers": {"origin": "Ciudad Real"},
         })
 
@@ -125,9 +134,9 @@ class PromptAgentTest(unittest.TestCase):
         self.assertTrue(first.ready_for_request_agent)
         self.assertTrue(second.ready_for_request_agent)
         self.assertNotEqual(first.run_id, second.run_id)
-        self.assertEqual(json.loads(first.request_path.read_text(encoding="utf-8")), {
+        self.assertEqual(self.saved_messages(first.request_path), {
             "prompt": "  Madrid to Barcelona tomorrow  ", "answers": {},
         })
-        self.assertEqual(json.loads(second.request_path.read_text(encoding="utf-8")), {
+        self.assertEqual(self.saved_messages(second.request_path), {
             "prompt": "Barcelona to Madrid next Friday", "answers": {},
         })

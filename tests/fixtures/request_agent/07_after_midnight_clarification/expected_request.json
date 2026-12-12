@@ -1,0 +1,13 @@
+{
+  "run_id": "07_after_midnight_clarification",
+  "origin": {
+    "city": "Zaragoza"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2026-12-14",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

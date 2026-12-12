@@ -30,6 +30,11 @@ class PromptAgentModelTest(unittest.TestCase):
         # Supply the Greeting Module's decision so only the Prompt Agent's model is measured.
         return self.agent.handle_result(GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent=message))
 
+    def saved_messages(self, path: Path) -> dict:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(set(record.pop("message_dates")), {"prompt", *record["answers"]})
+        return record
+
     def check_request(self, prompt: str, clarifications: tuple[tuple[str, str], ...] = ()) -> None:
         result = self.send(prompt)
         self.assertTrue(result.run_id)
@@ -39,13 +44,13 @@ class PromptAgentModelTest(unittest.TestCase):
         for field, answer in clarifications:
             self.assertFalse(result.ready_for_request_agent)
             self.assertEqual(result.reply, QUESTIONS[field])
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"prompt": prompt, "answers": answers})
+            self.assertEqual(self.saved_messages(path), {"prompt": prompt, "answers": answers})
             result = self.send(answer)
             self.assertEqual(result.request_path, path)
             answers[field] = answer
 
         self.assertTrue(result.ready_for_request_agent, f"Globe replied {result.reply!r}")
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"prompt": prompt, "answers": answers})
+        self.assertEqual(self.saved_messages(path), {"prompt": prompt, "answers": answers})
         self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_informal_prompt_preserves_the_clock_time_as_written(self) -> None:

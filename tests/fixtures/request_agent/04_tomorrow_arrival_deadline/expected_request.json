@@ -1,0 +1,25 @@
+{
+  "run_id": "04_tomorrow_arrival_deadline",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "2026-12-12",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "18:00"
+    }
+  ],
+  "restrictions": {
+    "allowed_modes": [
+      "train"
+    ]
+  },
+  "preferences": [
+    "lowest_fare"
+  ]
+}

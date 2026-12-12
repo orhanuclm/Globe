@@ -1,0 +1,13 @@
+{
+  "run_id": "05_day_after_tomorrow",
+  "origin": {
+    "city": "Valencia"
+  },
+  "destination": {
+    "city": "Zaragoza"
+  },
+  "travel_date": "2026-12-14",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

@@ -1,0 +1,19 @@
+{
+  "run_id": "09_date_and_time_in_answer",
+  "origin": {
+    "city": "Granada"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2027-03-05",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "after",
+      "time": "09:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

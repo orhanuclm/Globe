@@ -1,0 +1,17 @@
+{
+  "run_id": "17_must_include_train_leg",
+  "origin": {
+    "city": "Alicante"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2026-12-13",
+  "time_constraints": [],
+  "restrictions": {
+    "required_modes": [
+      "train"
+    ]
+  },
+  "preferences": []
+}
