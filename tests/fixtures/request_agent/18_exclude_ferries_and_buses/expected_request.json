@@ -1,0 +1,18 @@
+{
+  "run_id": "18_exclude_ferries_and_buses",
+  "origin": {
+    "city": "Barcelona"
+  },
+  "destination": {
+    "city": "Valencia"
+  },
+  "travel_date": "2027-02-02",
+  "time_constraints": [],
+  "restrictions": {
+    "excluded_modes": [
+      "ferry",
+      "bus"
+    ]
+  },
+  "preferences": []
+}

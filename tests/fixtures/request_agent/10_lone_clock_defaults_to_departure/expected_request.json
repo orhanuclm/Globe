@@ -1,0 +1,19 @@
+{
+  "run_id": "10_lone_clock_defaults_to_departure",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "2027-03-06",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at",
+      "time": "13:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

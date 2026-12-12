@@ -1,0 +1,159 @@
+"""Verify the saved handoff and retries without running Ollama."""
+
+import json
+import unittest
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from globe.greeting import GreetingResult, Intent
+from globe.ollama import OllamaError
+from globe.prompt_agent import PromptAgent
+from globe.request_agent import RequestError, create_request
+from tests.test_prompt_agent import decision
+
+
+PROMPT = "Find me the cheapest train to Barcelona tomorrow arriving by 18:00."
+EXAMPLE = {
+    "origin": {"city": "Ciudad Real"},
+    "destination": {"city": "Barcelona"},
+    "travel_date": "2026-12-12",
+    "time_constraints": [{"event": "arrival", "relation": "by", "time": "18:00"}],
+    "restrictions": {"allowed_modes": ["train"]},
+    "preferences": ["lowest_fare"],
+}
+
+
+def model_reply(**overrides) -> dict:
+    return {"message": {"content": json.dumps({
+        **EXAMPLE,
+        "origin": {**EXAMPLE["origin"], "stop": ""},
+        "destination": {**EXAMPLE["destination"], "stop": ""},
+        "travel_date": "+1", "date_source": "prompt",
+        "restrictions": {**EXAMPLE["restrictions"], "excluded_modes": [], "required_modes": [], "via": []},
+        "issues": [], **overrides,
+    })}}
+
+
+class RequestAgentTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.runs = Path(self.enterContext(TemporaryDirectory())) / "runs"
+        self.prompt_path = self.runs / "example-run" / "prompts_request.json"
+        self.prompt_path.parent.mkdir(parents=True)
+        self.prompt_path.write_text(json.dumps({
+            "prompt": PROMPT, "answers": {"origin": "Ciudad Real"},
+        }), encoding="utf-8")
+        self.ollama = self.enterContext(patch("globe.request_agent.post_json", return_value=model_reply()))
+
+    def test_documented_handoff_uses_the_folder_id_and_preserves_input(self) -> None:
+        original = self.prompt_path.read_bytes()
+        path = create_request(self.prompt_path, reference_date=date(2026, 12, 11))
+
+        self.assertEqual(path, self.prompt_path.with_name("request.json"))
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"run_id": "example-run", **EXAMPLE})
+        self.assertEqual(self.prompt_path.read_bytes(), original)
+        model_input = json.loads(self.ollama.call_args.args[1]["messages"][-1]["content"])
+        self.assertEqual(model_input, json.loads(original))
+
+    def test_relative_date_uses_the_message_that_supplied_it(self) -> None:
+        self.prompt_path.write_text(json.dumps({
+            "prompt": "Train from Ciudad Real to Barcelona.",
+            "answers": {"travel_date": "5 days later"},
+            "message_dates": {"prompt": "2026-12-11", "travel_date": "2026-12-12"},
+        }), encoding="utf-8")
+        self.ollama.return_value = model_reply(travel_date="5 days later", date_source="travel_date")
+
+        path = create_request(self.prompt_path)
+        model_input = json.loads(self.ollama.call_args.args[1]["messages"][-1]["content"])
+        self.assertEqual(model_input["answers"]["travel_date"], "2026-12-17")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["travel_date"], "2026-12-17")
+
+    def test_city_names_use_standard_spelling_and_casing(self) -> None:
+        self.ollama.return_value = model_reply(
+            origin={"city": "  ALCALÁ  DE HENARES ", "stop": ""},
+            destination={"city": "bcn", "stop": "Barcelona Sants"},
+            restrictions={"allowed_modes": [], "excluded_modes": [], "required_modes": [], "via": ["ciudad real"]},
+        )
+
+        path = create_request(self.prompt_path)
+        request = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(request["origin"], {"city": "Alcalá de Henares"})
+        self.assertEqual(request["destination"], {"city": "Barcelona", "stop": "Barcelona Sants"})
+        self.assertEqual(request["restrictions"], {"via": ["Ciudad Real"]})
+
+    def test_duration_preference_requires_a_request_for_a_shorter_trip(self) -> None:
+        self.ollama.return_value = model_reply(preferences=["shortest_duration", "lowest_fare"])
+        cases = (
+            ("Find the cheapest route, arriving by 18:00.", {}, ["lowest_fare"]),
+            ("I don't care about the fastest route. Find the cheapest.", {}, ["lowest_fare"]),
+            ("Fastest first, then cheapest.", {}, ["shortest_duration", "lowest_fare"]),
+            ("Find a route to Barcelona.", {"origin": "Madrid. Minimize travel time, then fare."},
+             ["shortest_duration", "lowest_fare"]),
+        )
+        for prompt, answers, preferences in cases:
+            with self.subTest(prompt=prompt):
+                self.prompt_path.write_text(json.dumps({"prompt": prompt, "answers": answers}), encoding="utf-8")
+                path = create_request(self.prompt_path)
+                request = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(request["preferences"], preferences)
+
+    def test_explicit_clock_and_required_leg_keep_their_meaning(self) -> None:
+        self.prompt_path.write_text(json.dumps({
+            "prompt": "Ciudad Real to Barcelona tomorrow after 9 am. Must include a train leg.",
+            "answers": {},
+        }), encoding="utf-8")
+        self.ollama.return_value = model_reply(
+            time_constraints=[{"event": "departure", "relation": "at_or_after", "time": "09:00"}],
+            restrictions={
+                "allowed_modes": ["train"], "excluded_modes": [], "required_modes": [], "via": ["", "Barcelona"],
+            },
+            preferences=[],
+        )
+
+        path = create_request(self.prompt_path)
+        request = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(request["time_constraints"], [{"event": "departure", "relation": "after", "time": "09:00"}])
+        self.assertEqual(request["restrictions"], {"required_modes": ["train"]})
+
+    def test_invalid_or_unrepresentable_request_does_not_replace_valid_file(self) -> None:
+        path = create_request(self.prompt_path)
+        original = path.read_bytes()
+        for override in ({"travel_date": "2026-02-30"}, {"time_constraints": [
+            {"event": "arrival", "relation": "by", "time": "25:00"},
+        ]}, {"run_id": "other-run"}):
+            with self.subTest(override=override), self.assertRaises(OllamaError):
+                self.ollama.return_value = model_reply(**override)
+                create_request(self.prompt_path)
+            self.assertEqual(path.read_bytes(), original)
+
+        self.ollama.return_value = model_reply(issues=["Maximum fare is unsupported."])
+        with self.assertRaisesRegex(RequestError, "Maximum fare"):
+            create_request(self.prompt_path)
+        self.assertEqual(path.read_bytes(), original)
+
+    @patch("globe.prompt_agent.post_json")
+    @patch("globe.prompt_agent.date")
+    def test_completed_clarification_builds_request_and_preserves_dates_on_retry(self, clock, clarify) -> None:
+        def traveler(message: str) -> GreetingResult:
+            return GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent=message)
+
+        agent = PromptAgent(self.runs, build_request=True)
+        clock.today.side_effect = [date(2026, 12, day) for day in (11, 12, 13)]
+        clarify.side_effect = [decision("origin"), decision(), decision()]
+        self.ollama.side_effect = [OllamaError("Local Ollama timed out."), model_reply()]
+
+        waiting = agent.handle_result(traveler(PROMPT))
+        self.assertEqual(waiting.reply, "Where are you leaving from?")
+        self.ollama.assert_not_called()
+        answer = traveler("Ciudad Real")
+        with self.assertRaises(OllamaError):
+            agent.handle_result(answer)
+        self.assertFalse(waiting.request_path.with_name("request.json").exists())
+        complete = agent.handle_result(answer)
+        self.assertEqual(complete.run_id, waiting.run_id)
+        self.assertTrue(complete.structured_request_path.is_file())
+        saved = json.loads(complete.request_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["message_dates"], {"prompt": "2026-12-11", "origin": "2026-12-12"})
+        request = json.loads(complete.structured_request_path.read_text(encoding="utf-8"))
+        self.assertEqual(request["travel_date"], "2026-12-12")

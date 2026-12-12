@@ -1,0 +1,24 @@
+{
+  "run_id": "14_departure_window",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Córdoba"
+  },
+  "travel_date": "2027-03-07",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at_or_after",
+      "time": "09:00"
+    },
+    {
+      "event": "departure",
+      "relation": "by",
+      "time": "11:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

@@ -1,0 +1,10 @@
+{
+  "prompt": "Find me the cheapest train to Barcelona tomorrow arriving by 18:00.",
+  "answers": {
+    "origin": "Ciudad Real"
+  },
+  "message_dates": {
+    "prompt": "2026-12-11",
+    "origin": "2026-12-11"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "run_id": "03_absolute_date",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Valencia"
+  },
+  "travel_date": "2027-01-19",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

@@ -1,0 +1,10 @@
+{
+  "prompt": "How do I get from Zaragoza to Madrid?",
+  "answers": {
+    "travel_date": "Tomorrow"
+  },
+  "message_dates": {
+    "prompt": "2026-12-12",
+    "travel_date": "2026-12-13"
+  }
+}

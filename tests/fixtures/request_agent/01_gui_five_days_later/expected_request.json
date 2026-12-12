@@ -1,0 +1,21 @@
+{
+  "run_id": "01_gui_five_days_later",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2026-12-17",
+  "time_constraints": [],
+  "restrictions": {
+    "allowed_modes": [
+      "train"
+    ],
+    "excluded_modes": [
+      "bus",
+      "flight"
+    ]
+  },
+  "preferences": []
+}

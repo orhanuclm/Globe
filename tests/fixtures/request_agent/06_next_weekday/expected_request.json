@@ -1,0 +1,13 @@
+{
+  "run_id": "06_next_weekday",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Valladolid"
+  },
+  "travel_date": "2026-12-19",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

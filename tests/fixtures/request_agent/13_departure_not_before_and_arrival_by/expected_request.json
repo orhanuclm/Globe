@@ -1,0 +1,24 @@
+{
+  "run_id": "13_departure_not_before_and_arrival_by",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Alicante"
+  },
+  "travel_date": "2026-12-13",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at_or_after",
+      "time": "09:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "14:30"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

@@ -1,0 +1,17 @@
+{
+  "run_id": "02_barca_first_of_may",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "2027-05-01",
+  "time_constraints": [],
+  "restrictions": {
+    "allowed_modes": [
+      "train"
+    ]
+  },
+  "preferences": []
+}

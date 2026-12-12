@@ -1,0 +1,13 @@
+{
+  "run_id": "08_in_three_days",
+  "origin": {
+    "city": "Valencia"
+  },
+  "destination": {
+    "city": "Madrid"
+  },
+  "travel_date": "2026-12-15",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

@@ -1,0 +1,15 @@
+{
+  "run_id": "19_named_stations",
+  "origin": {
+    "city": "Madrid",
+    "stop": "Madrid Atocha"
+  },
+  "destination": {
+    "city": "Barcelona",
+    "stop": "Barcelona Sants"
+  },
+  "travel_date": "2026-12-13",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

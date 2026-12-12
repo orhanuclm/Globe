@@ -1,0 +1,19 @@
+{
+  "run_id": "12_departure_before",
+  "origin": {
+    "city": "Madrid"
+  },
+  "destination": {
+    "city": "Valencia"
+  },
+  "travel_date": "2026-12-13",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "before",
+      "time": "07:30"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}
