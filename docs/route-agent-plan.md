@@ -1,17 +1,24 @@
 # Route Agent plan
 
-The Route Agent answers one question. **Which journeys can the traveler actually take at the requested times?** The Ranking Agent will then decide which of those journeys meet the remaining requirements and which one to recommend.
+| Agent | Question | How it decides |
+| --- | --- | --- |
+| Route Agent | Which journeys meet every hard requirement? | Python checks the timetable, transfers and the traveler's restrictions. |
+| Ranking Agent | Which qualifying journey is best? | A local language model (LLM) interprets the traveler's preferences and ranks the qualifying journeys. |
 
-Globe's other documents call this the Router Agent. Both names refer to the same step. The [Request Agent](request-json.md), [local FastAPI endpoints](../globe/timetable_api.py) and [SQLite timetable](database-plan.md) already exist. The Route Agent and its two output files are planned.
+The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [local search endpoint](../globe/search_api.py) and [SQLite timetable](database-plan.md) are implemented. The Ranking Agent and dashboard are planned. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
 
 ```text
 Request Agent  →  request.json
                        ↓
-                  Route Agent  ↔  local FastAPI  ↔  SQLite timetable
+                  Route Agent (Python)  ↔  local FastAPI  ↔  SQLite timetable
                        ├─ selected_routes.json     possible city paths
-                       └─ matching_routes.json     journeys with times and fares
-                               ↓
-                  Ranking Agent  ←  request.json
+                       └─ matching_routes.json
+                            ├─ all feasible journeys and rejection reasons → dashboard via FastAPI
+                            └─ qualifying journeys only
+                                     ↓
+                           Ranking Agent (local LLM) ← preferences from request.json
+                                     ↓
+                               routes_list.json
 ```
 
 ## Follow one search
@@ -36,11 +43,11 @@ The Request Agent has already understood the sentence. The Route Agent opens `ru
 }
 ```
 
-The Route Agent uses the cities, any named stops, the date and the clock conditions. The Ranking Agent will read the same file for the train requirement and lowest-fare preference. Ordinary Python can check times and add fares, so this step needs no language model.
+“Train” and “arriving by 18:00” are hard requirements. The Route Agent checks both in Python. “Cheapest” is a preference. The Ranking Agent uses it to put the lowest total fare first among the journeys that qualify.
 
 ### 2. Ask FastAPI which paths exist
 
-Only FastAPI opens `data/globe.sqlite3` during a search. The Route Agent sends this question to the local server.
+Only FastAPI opens `data/globe.sqlite3` during a search. Streamlit and the terminal call `POST /api/runs/{run_id}/search`. The agent uses the registered FastAPI timetable handlers inside that same process. You can also call those handlers individually to inspect the data.
 
 ```http
 GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13
@@ -83,34 +90,60 @@ For each path, try each first departure and extend it one connection at a time. 
 
 **The Madrid decision.** The 14:00 train reaches Madrid Atocha at 15:00. The timetable requires 20 minutes to change, so the earliest possible departure is 15:20. The 15:10 train would cost just €18, but the traveler would miss it. The 15:30 train works and reaches Barcelona exactly at the 18:00 deadline.
 
-### 5. Hand the journeys to the Ranking Agent
+### 5. Apply hard restrictions in Python
 
-The example should produce three journeys in **`matching_routes.json`**. These are expected results calculated from the existing timetable.
+For this first version, build all journeys that meet the date, stop, time and transfer checks before filtering by mode or intermediate city. This gives the dashboard an accurate count of feasible journeys, including options that the traveler ruled out.
 
-| Journey | Local times | Duration | Total fare |
-| --- | --- | --- | --- |
-| Direct bus | 10:00–17:30 | 7 h 30 min | €30 |
-| Direct train | 14:00–17:00 | 3 h | €55 |
-| Two trains via Madrid | 14:00–15:00 and 15:30–18:00 | 4 h | €15 + €25 = €40 |
-
-The bus stays in the file because it meets the timetable and arrival conditions. The Ranking Agent will read `request.json` and `matching_routes.json`, remove the bus, apply any other mode or required-city rules and order the remaining journeys by preference. It will write `routes_list.json` with the **€40 trip via Madrid first**. The traveler saves €15 and spends one extra hour traveling.
-
-Keep both Route Agent files beside the original request in `runs/<run_id>/`. The matching file should include the run ID, journeys and reasons for rejected connections or empty results. Each journey needs its path ID, ordered services with modes, stops, times and fares, total cents, duration and a stable `option_id`. Derive that ID from the ordered dated service IDs so a price or rank change still identifies the same journey.
-
-## Proposed first-version rules
-
-| Situation | Proposed behavior |
+| Request field | Check on the complete journey |
 | --- | --- |
-| “At 14:00” | Require that exact local minute. If nothing matches, explain why and let the traveler choose whether to widen the time. |
+| `allowed_modes` | Every leg uses one of the allowed modes. |
+| `excluded_modes` | No leg uses an excluded mode. |
+| `required_modes` | Each required mode appears on at least one leg. A bus followed by a train satisfies “must include a train.” |
+| `via` | The journey passes through the required intermediate cities in the requested order. |
+
+Apply every supplied rule and record all failed checks for each rejected option. For the example, `allowed_modes` contains only `train`. The Route Agent should make these decisions.
+
+| Journey | Local times | Duration | Total fare | Route Agent decision |
+| --- | --- | --- | --- | --- |
+| Direct bus | 10:00–17:30 | 7 h 30 min | €30 | Reject. The bus violates the train-only rule. |
+| Direct train | 14:00–17:00 | 3 h | €55 | Qualifies |
+| Two trains via Madrid | 14:00–15:00 and 15:30–18:00 | 4 h | €15 + €25 = €40 | Qualifies |
+
+### 6. Keep the evidence for the dashboard
+
+Save **`matching_routes.json`** beside `selected_routes.json` in `runs/<run_id>/`. Include the run ID and keep three groups separate.
+
+- **`qualifying_journeys`** contains the two train options. Only this list goes to the ranking model.
+- **`rejected_journeys`** contains the complete €30 bus option and its rejection reasons. Record which rule failed, what the traveler required and what the journey offered.
+- **`diagnostics`** explains problems such as missing services, departure or arrival mismatches and impossible transfers. The missed 15:10 connection belongs here. It never formed a feasible journey.
+
+For both journey lists, keep the path ID, ordered dated services with modes, stops, times and fares, total cents, duration and a stable `option_id`. Derive the ID from the ordered dated service IDs so changing a fare or rank preserves the ID.
+
+FastAPI saves both lists in `journey_results` and `journey_legs` with all ranks empty. In `search_runs.rejection_reasons`, `by_option_id` keeps each rejected journey's reasons together and `diagnostics` keeps failed connections separate. This search has **3 feasible journeys, 2 qualifying and 1 rejected**. The future dashboard can count each option once even if several rules fail.
+
+### 7. Future handoff to the Ranking Agent
+
+The Ranking Agent reads the ordered `preferences` from `request.json` and the qualifying journeys from `matching_routes.json`. Its local LLM answers **“Which qualifying journey is best?”** It ranks the supplied option IDs according to the traveler's priorities. For “fastest, then cheapest,” it compares duration first and uses fare to break ties. When implemented, the agent will load its own local model with `globe.config.get_model("ranking_agent")` from the root `models.toml`.
+
+For this search, `lowest_fare` puts **€40 via Madrid first** and **€55 direct second**. Changing in Madrid saves €15 and adds an hour. Before saving `routes_list.json`, verify the order against the stated preferences and check that every qualifying ID appears exactly once, with no extra IDs. Reuse the Route Agent's fares and times. The Prompt Agent can then present the winner and alternatives.
+
+## First-version rules
+
+| Situation | Behavior |
+| --- | --- |
+| “At 14:00” | Require that exact local minute. If nothing qualifies, explain the mismatch and suggest the closest earlier or later journey on the same day that meets all other requirements. There is no cutoff. For a tie, keep the first one encountered in path and timetable order. `suggestion` is separate from both lists and never counts as a feasible journey. |
 | Arrival deadline | Treat “by 18:00” as 18:00 on the requested date in the destination's local time. An arrival at 08:00 the following day would miss that deadline. |
 | Overnight travel | When the request allows it, search onward departures through the following day, up to the last available timetable date. Request both days together using `end_date` so FastAPI returns the transfer rules for changes across midnight. Record the dates searched. Longer trips may need a wider search window later. |
 | No pre-made path or no first departure | Save both files with empty lists and the API's reason. Skip the timetable lookup because there are no connection IDs. |
 | Paths exist but no journey works | Keep the paths and save an empty journey list with reasons such as an impossible transfer or missed deadline. |
+| Every feasible journey fails a restriction | Save each rejected option and its reasons once. Return an empty `qualifying_journeys` list. No ranked file is written. |
+| Future ranking failure | Keep the Route Agent's results intact if the local ranking model is unavailable or returns an invalid ranking. |
 | Invalid request, unknown city, uncovered date or unavailable API | Report the specific problem separately from a successful search with zero matches. Never invent services or substitute another date. |
 
-## Build and verify in order
+## Verification
 
-1. **Read and select.** Validate a saved request, call the existing routes endpoint and save the two example paths. Test mismatched run IDs and empty results.
-2. **Match and save.** Add the timetable lookup and journey checks. Verify nine departures, three feasible journeys, the missed 15:10 connection and the accepted 18:00 arrival. Also test named stations, cross-station transfers, missing transfer rules, overnight travel and a path with several changes.
-3. **Connect the planner.** Add the planned `POST /api/runs/{run_id}/search` so Streamlit and the terminal can start the same workflow after `/api/chat` supplies the saved request. Have FastAPI record candidate counts, reasons and failures, including searches that never need a timetable lookup.
-4. **Verify the later ranking handoff.** Once ranking is available, check that FastAPI saves the journeys and ranks together and completes the run. Compare the API and GUI results. In a new run, lowering the direct train to €35 should change the winner while preserving the option IDs and the old run's fares.
+Run `python -m unittest -v tests.test_route_agent` from the project root. The [tests](../tests/test_route_agent.py) use temporary local databases.
+
+1. Check both example paths, nine services, the missed connection, the arrival deadline and the two unranked train options.
+2. Exercise named stops, midnight changes, ordered intermediate cities, all mode restrictions, nearest-time suggestions, empty results and failures. Compare the API with the Streamlit planner and verify stable IDs across fare changes.
+3. **Future ranking checks.** Confirm the fastest request favors the direct train. Lower the direct fare to €35 for a fresh cheapest-route search and verify the recommendation and chart change together.

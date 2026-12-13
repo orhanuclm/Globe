@@ -1,4 +1,4 @@
-"""Local timetable lookups for the Router Agent and the FastAPI demonstration."""
+"""Local timetable lookups for the Route Agent and the FastAPI demonstration."""
 
 import logging
 import sqlite3
@@ -95,7 +95,7 @@ class Timetable(BaseModel):
 
 
 @contextmanager
-def _session(path: Path, *, record: bool = False):
+def database_session(path: Path, *, record: bool = False):
     """Keep the connection and transaction on the request's worker thread."""
     try:
         with closing(connect(path, read_only=not record)) as db, db:
@@ -207,13 +207,19 @@ def _record_lookup(db: sqlite3.Connection, run_id: str, start: Date, services: l
     """, ((run_id, service.service_id, service.fare_cents) for service in services))
 
 
-def timetable_router(database_path: Path) -> APIRouter:
-    router = APIRouter(prefix="/api", tags=["Timetable"])
+class TimetableAPI:
+    """Share the registered FastAPI handlers with searches in this same server."""
 
-    @router.get("/health")
-    def health() -> Health:
+    def __init__(self, database_path: Path):
+        self.database_path = database_path
+        self.router = APIRouter(prefix="/api", tags=["Timetable"])
+        self.router.add_api_route("/health", self.health, methods=["GET"])
+        self.router.add_api_route("/routes", self.routes, methods=["GET"])
+        self.router.add_api_route("/timetable/lookup", self.timetable, methods=["POST"])
+
+    def health(self) -> Health:
         """Check the existing SQLite file and report its departure dates."""
-        with _session(database_path) as db:
+        with database_session(self.database_path) as db:
             first, last = _coverage(db)
             return Health(
                 status="ok", first_date=first, last_date=last,
@@ -222,20 +228,23 @@ def timetable_router(database_path: Path) -> APIRouter:
                 services=db.execute("SELECT count(*) FROM services").fetchone()[0],
             )
 
-    @router.get("/routes")
-    def routes(origin: Annotated[str, Query(max_length=100)], destination: Annotated[str, Query(max_length=100)],
+    def routes(self, origin: Annotated[str, Query(max_length=100)], destination: Annotated[str, Query(max_length=100)],
                date: Date) -> RouteList:
         """Find pre-made paths and their ordered connections before filtering by mode or fare."""
-        with _session(database_path) as db:
+        with database_session(self.database_path) as db:
             return _paths(db, origin, destination, date)
 
-    @router.post("/timetable/lookup")
-    def timetable(lookup: Lookup) -> Timetable:
+    def city_names(self, names: list[str]) -> list[str]:
+        """Resolve required intermediate cities using the same aliases as the endpoints."""
+        with database_session(self.database_path) as db:
+            return [_city(db, name)["name"] for name in names]
+
+    def timetable(self, lookup: Lookup) -> Timetable:
         """Fetch all modes, stops and change times. Supply a run ID to record retrieved services."""
         end = lookup.end_date or lookup.start_date
         if end < lookup.start_date:
             raise HTTPException(422, "The end date must be on or after the start date.")
-        with _session(database_path, record=lookup.run_id is not None) as db:
+        with database_session(self.database_path, record=lookup.run_id is not None) as db:
             _check_dates(db, lookup.start_date, end)
             services = _services(db, lookup, end)
             arrivals = {s.arrival_stop_id for s in services}
@@ -255,5 +264,3 @@ def timetable_router(database_path: Path) -> APIRouter:
                 _record_lookup(db, lookup.run_id, lookup.start_date, services)
             return Timetable(run_id=lookup.run_id, start_date=lookup.start_date, end_date=end,
                              services=services, stops=stops, transfers=transfers)
-
-    return router

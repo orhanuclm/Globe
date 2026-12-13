@@ -18,7 +18,8 @@ from .greeting import Intent
 from .ollama import OllamaError
 from .prompt_agent import PromptAgent
 from .request_agent import RequestError
-from .timetable_api import timetable_router
+from .search_api import search_router
+from .timetable_api import TimetableAPI
 
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,9 @@ class Conversation:
 def create_app(runs_directory: Path = Path("runs"), database_path: Path = DEFAULT_DATABASE) -> FastAPI:
     app = FastAPI(title="Globe", docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    app.include_router(timetable_router(database_path))
+    timetable = TimetableAPI(database_path)
+    app.include_router(timetable.router)
+    app.include_router(search_router(runs_directory, timetable))
     conversations: dict[UUID, Conversation] = {}
     conversations_lock = Lock()
 

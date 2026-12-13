@@ -27,12 +27,13 @@ LOOKUP = "/api/timetable/lookup"
 LINKS = ["CIR-BCN", "CIR-MAD", "MAD-BCN"]
 
 
-class TimetableApiTest(unittest.TestCase):
+class LocalApiTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.path = folder / "test timetable.sqlite3"
         create_database(self.path, date.fromisoformat(DAY), days=2)
-        app = create_app(folder / "runs", self.path)
+        self.runs = folder / "runs"
+        app = create_app(self.runs, self.path)
         listener = self.enterContext(socket.socket())
         listener.bind(("127.0.0.1", 0))
         self.port = listener.getsockname()[1]
@@ -66,6 +67,8 @@ class TimetableApiTest(unittest.TestCase):
         query = urlencode({"origin": origin, "destination": destination, "date": day})
         return self.request("/api/routes?" + query, **kwargs)
 
+
+class TimetableApiTest(LocalApiTest):
     def test_course_example_uses_real_paths_and_all_modes(self):
         health = self.request("/api/health")
         self.assertEqual(health, {"status": "ok", "cities": 22, "routes": 200, "services": 1092,

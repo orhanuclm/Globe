@@ -2,7 +2,7 @@
 
 **Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py), [database generator](../globe/database.py) and [FastAPI timetable endpoints](../globe/timetable_api.py). See the [setup instructions](../README.md#mock-timetable) and [PowerShell example](../README.md#try-the-ciudad-real-to-barcelona-example). All data is fictional.
 
-**Planned** — the Router Agent, Ranking Agent and Business Integration dashboard. The search tables start empty.
+The [Route Agent](route-agent-plan.md) now records qualifying and rejected journeys. The Ranking Agent and Business Integration dashboard are planned.
 
 ## What counts as one of the 200 routes?
 
@@ -28,16 +28,16 @@ Streamlit trip planner  ↔  FastAPI  ↔  Prompt and Request Agents
                                                  │
                                            request.json
                                                  ↓
-SQLite timetable        ↔  FastAPI  ↔  Router Agent
+SQLite timetable        ↔  FastAPI  ↔  Route Agent
                                            │
-                                     feasible journeys
+                                qualifying and rejected journeys
                                            ↓
-SQLite search results   ←  FastAPI  ←  Ranking Agent
+SQLite search results   ←  FastAPI  ←  Route Agent
          ↕
       FastAPI  ↔  Streamlit recommendation and dashboard
 ```
 
-Every FastAPI label refers to the same local application at `127.0.0.1:8000`. Both sets of tables live in one database. Only the API opens the database during a search. The Router Agent asks for timetable facts. The Business Integration tab asks which facts a particular search retrieved and which ones it used.
+Every FastAPI label refers to the same local application at `127.0.0.1:8000`. Both sets of tables live in one database. Only the API opens the database during a search. The Route Agent asks for timetable facts. The Business Integration tab will ask which facts a particular search retrieved and which ones it used.
 
 ## What goes in the database
 
@@ -67,7 +67,7 @@ The two extra tables, `search_services` and `journey_legs`, let the dashboard di
 - Define transfer times even at the same station. When stations differ, include travel between them. If a transfer rule is missing, flag the gap and do not assume an instant change.
 - Enable foreign keys so references point to real rows. Index routes by endpoints, services by connection and departure, and results by run and rank. These indexes help SQLite find the relevant rows quickly.
 
-## First lookup for the Router Agent
+## First lookup for the Route Agent
 
 FastAPI resolves the two city names using `city_aliases`, checks the pre-made `routes` table first and returns the ordered legs. This example can be run against the current database.
 
@@ -94,8 +94,8 @@ The [local server](../globe/gui.py) opens one SQLite connection per timetable re
 | --- | --- | --- |
 | Planner or terminal | `POST /api/chat` | A reply or a completed prompt and answers with their `run_id`. |
 | Terminal or browser | `GET /api/health` | Counts of cities, routes and services, plus the first and last departure dates. |
-| Terminal or future Router Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13` | Pre-made paths, ordered legs, local departure counts for the day and the distinct connection IDs. Only the first leg must have a departure on this date. |
-| Terminal or future Router Agent | `POST /api/timetable/lookup` | All modes, service IDs, station and stop details, local and UTC times, fares in euro cents and relevant transfer rules. |
+| Terminal or Route Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13` | Pre-made paths, ordered legs, local departure counts for the day and the distinct connection IDs. Only the first leg must have a departure on this date. |
+| Terminal or Route Agent | `POST /api/timetable/lookup` | All modes, service IDs, station and stop details, local and UTC times, fares in euro cents and relevant transfer rules. |
 
 ### Timetable lookup body
 
@@ -108,7 +108,7 @@ The [local server](../globe/gui.py) opens one SQLite connection per timetable re
 
 The default looks up one local departure day. An arrival after midnight stays with its departure. To include onward services leaving the next day, set `end_date` to `2026-12-14`. Both dates are inclusive. Check transfer times using UTC timestamps so clock changes are handled correctly.
 
-Omitting `run_id` gives a read-only preview. When you supply a new `run_id`, the first lookup creates a running search using `start_date` as its travel date. Start with the requested travel day. Each returned service and its fare is saved once per run in `search_services`. Repeated calls reuse that fare. The future search workflow will set candidate counts, save journey results and close the run.
+Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id` starts a tracked lookup using `start_date` as the travel date. Each returned service and fare is saved once in `search_services`. Repeated calls reuse that fare. For a full search, let the search endpoint reserve the run ID and perform the lookups.
 
 | Response | Meaning |
 | --- | --- |
@@ -118,24 +118,24 @@ Omitting `run_id` gives a read-only preview. When you supply a new `run_id`, the
 | 422 | Invalid input, identical endpoints or dates outside the timetable. |
 | 503 | The local database is missing, unavailable or has no timetable. |
 
-## Planned calls
+## Search and future calls
 
 | Caller | API call | What comes back |
 | --- | --- | --- |
-| Planner or terminal | `POST /api/runs/{run_id}/search` | Starts the search from the saved request and returns its status. |
-| Planner and dashboard | `GET /api/runs/{run_id}/results` | Search status, feasible counts, ranked options, winning option ID and chart values. If none qualify, return the recorded reasons. |
-| Local demonstration | `PATCH /api/services/{service_id}/fare` | Validates and saves a new fare in cents for that departure. |
-| Local demonstration | `POST /api/runs/{run_id}/repeat` | Repeats the saved request against the updated timetable and returns a new run ID. |
+| Planner or terminal | `POST /api/runs/{run_id}/search` | Runs the Route Agent on an unused saved request and returns `matching_routes.json` with qualifying and rejected journeys, diagnostics and any alternative. |
+| Future planner and dashboard | `GET /api/runs/{run_id}/results` | Search status, feasible counts, ranked options, winning option ID and chart values. If none qualify, return the recorded reasons. |
+| Future local demonstration | `PATCH /api/services/{service_id}/fare` | Validates and saves a new fare in cents for that departure. |
+| Future local demonstration | `POST /api/runs/{run_id}/repeat` | Repeats the saved request against the updated timetable and returns a new run ID. |
 
 ### How a search becomes a dashboard
 
 1. The Prompt Agent saves `prompts_request.json` in `runs/<run_id>/`. Once the Request Agent supplies `request.json` there, the planner can start the search.
-2. The Router Agent reads `request.json` and asks FastAPI for the pre-made paths first. The first departure must fall on the travel date in the origin city's time zone. Save candidates for the endpoints and day in `selected_routes.json` before considering modes or price. Then check named stops, time constraints and transfers, saving complete feasible journeys in `matching_routes.json`.
-3. The Ranking Agent applies the mode restrictions and required intermediate cities, then sorts eligible journeys by the requested preferences. It writes `routes_list.json`. The Prompt Agent uses that file to describe the winner and alternatives.
-4. FastAPI uses the option ID to match each feasible journey with its rank, if any. It saves these rows and marks the run complete in one transaction, so the finished search appears all at once. A blank rank means a feasible journey failed a restriction. The API returns the first ranked option as the recommendation.
-5. Streamlit reads one result for the active `run_id` and uses it for both the highlighted option and the charts. A stable `option_id` comes from the ordered dated service IDs, independent of price, rank and run ID. Count each option once per run.
+2. The Route Agent reads `request.json` and asks FastAPI for the pre-made paths first. The first departure must fall on the travel date in the origin city's time zone. Save candidates for the endpoints and day in `selected_routes.json` before considering modes or price. Then check named stops, time constraints and transfers.
+3. The Route Agent applies all mode requirements and ordered intermediate cities in Python. It writes qualifying and rejected journeys to separate lists in `matching_routes.json`. Missed connections stay in `diagnostics`.
+4. FastAPI saves all feasible journeys and their legs in one transaction. Each `option_id` comes from the ordered dated service IDs, independent of price, rank and run ID. The rejection reasons identify excluded options. Every rank stays blank at this stage.
+5. Streamlit displays the unranked results. The future Ranking Agent will read just the qualifying journeys and the request's preferences to produce `routes_list.json`.
 
-Keep the five files for inspecting the agents' decisions. The database copy lets the dashboard query the completed search without reopening files, recalculating prices or running a second ranking algorithm.
+A completed chat and route search produces four files. The planned ranking step will add the fifth. The database copy will let the dashboard query a search without reopening files or recalculating prices.
 
 ## Worked example for the course
 
@@ -179,5 +179,5 @@ For a lookup of all departures on those three connections on 13 December, the da
 1. **Database complete.** The [database tests](../tests/test_database.py) check invalid references, duplicate paths and negative fares.
 2. **Mock data complete.** The tests verify 200 paths, dated services, city aliases, connections, transfer rules and repeatable IDs.
 3. **FastAPI connection complete.** The [HTTP tests](../tests/test_timetable_api.py) verify both paths, the actual stops, times, prices and change rules. They distinguish an unknown city, a missing path and a date outside timetable coverage.
-4. **Connect the agents.** Check the five records against the worked example. Test a missed transfer, an overnight change, a named station and a search with no eligible journeys. Decide how to handle an exact `at` time with no matching service.
+4. **Route Agent complete.** The [Route Agent tests](../tests/test_route_agent.py) verify the saved records, restrictions, transfers, overnight journeys and nearest-time suggestions, including a comparison of the API and Streamlit results.
 5. **Verify the course demo.** Run the same trip through the API and Streamlit. Compare option IDs, times, fares and rank. Change the fare and verify that the chart and recommendation switch together.

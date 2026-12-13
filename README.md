@@ -74,7 +74,7 @@ python -m unittest -v tests.test_prompt_agent_models
 
 ## Request Agent
 
-In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The Router Agent will receive the resulting [`request.json`](docs/request-json.md). The [timetable API](#timetable-api) works independently of the Request Agent.
+In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The [Route Agent](#route-agent) reads the resulting [`request.json`](docs/request-json.md).
 
 To process an existing file directly, pass its path from the project directory.
 
@@ -140,9 +140,35 @@ $timetable.stops | Format-Table
 $timetable.transfers | Format-Table
 ```
 
-Expect two paths and nine departures across three connections. The direct train costs 5,500 cents (€55). The 14:00 train to Madrid arrives at 15:00. Madrid Atocha requires 20 minutes to change, so the 15:10 train leaves too early. The 15:30 train reaches Barcelona at 18:00 for a combined €40. The API returns the facts needed for this comparison. Selecting and ranking journeys is future agent work.
+Expect two paths and nine departures across three connections. The direct train costs 5,500 cents (€55). The 14:00 train to Madrid arrives at 15:00. Madrid Atocha requires 20 minutes to change, so the 15:10 train leaves too early. The 15:30 train reaches Barcelona at 18:00 for a combined €40.
 
 Run `python -m unittest -v tests.test_timetable_api` to test the HTTP endpoints against temporary SQLite databases.
+
+## Route Agent
+
+The [Route Agent](globe/route_agent.py) checks every hard requirement in Python. Start the [local API](#timetable-api) first. With the configured models running locally, the first call below saves the trip. The second runs the search. If you already have an unused `runs/<run_id>/request.json`, use its folder name as `$runId` and skip the chat call. Searching a saved request works without Ollama.
+
+```powershell
+$base = 'http://127.0.0.1:8000/api'
+$body = @{
+    conversation_id = [guid]::NewGuid().ToString()
+    message = 'Find the cheapest train from Ciudad Real to Barcelona on 13 December 2026 arriving by 18:00.'
+} | ConvertTo-Json
+$trip = Invoke-RestMethod -Uri "$base/chat" -Method Post -ContentType 'application/json' -Body $body
+$runId = $trip.run_id
+$result = Invoke-RestMethod -Uri "$base/runs/$runId/search" -Method Post
+$result.qualifying_journeys | Format-Table route_id, duration_minutes, total_cents, option_id
+$result.rejected_journeys | ConvertTo-Json -Depth 6
+$result.diagnostics | Format-Table
+```
+
+1. The agent saves both paths in `selected_routes.json` before applying any restrictions.
+2. It checks all nine departures, rejects the 15:10 connection and accepts the 15:30 train. The latter arrives exactly at the 18:00 deadline.
+3. In `matching_routes.json`, the €55 direct train and €40 train journey via Madrid qualify. The €30 direct bus is saved separately with the train-only rejection reason. No ranking is performed. The API returns this same file's contents.
+
+An exact time stays strict. If nothing qualifies at that time, `suggestion` can offer the closest same-day journey that meets all the other requirements. It stays outside both journey counts. See the [walkthrough](docs/route-agent-plan.md) for all checks. A run ID is used once so a new search cannot overwrite an earlier fare record.
+
+Run `python -m unittest -v tests.test_route_agent` to test the agent, FastAPI, SQLite records and Streamlit together. These tests use temporary databases and fixed replies for the earlier models.
 
 ## Streamlit trip planner
 
@@ -161,7 +187,7 @@ python -m streamlit run streamlit_app.py
 
 Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. After clarification, the planner lets you download `prompts_request.json` and the structured `request.json`.
 
-Streamlit sends the conversation to FastAPI on this computer. FastAPI uses the same local Prompt Agent as the terminal. The planner currently collects and saves trip requests. Journey results depend on the Router and Ranking Agents.
+Streamlit sends the conversation to FastAPI on this computer. Once the request is complete, the planner calls the same search endpoint as the terminal. It shows matching journeys, any suggested alternative and an expandable list of excluded journeys with their reasons. You can download the unranked results as `matching_routes.json`.
 
 To try the same conversation directly through FastAPI, reuse one conversation ID for both messages. The final response includes the contents of `request.json` in `request`.
 

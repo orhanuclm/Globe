@@ -3,6 +3,7 @@
 import json
 import os
 from contextlib import closing
+from datetime import datetime
 from html import escape
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
@@ -95,12 +96,60 @@ def show_trip(trip: dict, request: dict | None, run_id: str | None) -> None:
         )
 
 
+def show_journey(journey: dict) -> None:
+    legs = journey["legs"]
+    path = " → ".join([legs[0]["origin"], *(s["destination"] for s in legs)])
+    hours, minutes = divmod(journey["duration_minutes"], 60)
+    price = journey["total_cents"] / 100
+    with st.container(border=True, gap="small"):
+        st.text(f"{path}  ·  {hours} h {minutes:02} min  ·  €{price:.2f}")
+        for leg in legs:
+            start = datetime.fromisoformat(leg["departure_local"])
+            end = datetime.fromisoformat(leg["arrival_local"])
+            st.text(
+                f"{leg['mode'].title()}  ·  {start:%d %b %H:%M} {leg['departure_stop']} → "
+                f"{end:%d %b %H:%M} {leg['arrival_stop']}  ·  €{leg['fare_cents'] / 100:.2f}"
+            )
+
+
+def show_routes(result: dict) -> None:
+    st.text(result["message"])
+    if result["suggestion"]:
+        st.caption("Alternative only · The requested time would need to change")
+        show_journey(result["suggestion"]["journey"])
+    journeys = result["qualifying_journeys"]
+    if journeys:
+        st.caption("Matching journeys · Unranked")
+        for journey in journeys:
+            show_journey(journey)
+    rejected = result["rejected_journeys"]
+    if rejected:
+        with st.expander(f"Excluded journeys ({len(rejected)})"):
+            for journey in rejected:
+                show_journey(journey)
+                for reason in journey["rejection_reasons"]:
+                    rule = {"allowed_modes": "Allowed modes", "required_modes": "Required modes",
+                            "excluded_modes": "Excluded modes", "via": "Required stops"}[reason["rule"]]
+                    actual = ", ".join(reason["actual"]) or "none"
+                    st.text(f"{rule} · {', '.join(reason['required'])} · This journey · {actual}")
+    st.download_button(
+        "Download route results", json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+        file_name="matching_routes.json", mime="application/json", key=f"routes-{result['run_id']}",
+        on_click="ignore",
+    )
+
+
 def show_turn(turn: dict) -> None:
     with st.chat_message(turn["role"]):
         if turn.get("text"):
             st.html(f'<p class="message-copy">{escape(turn["text"])}</p>')
+        if turn.get("routes"):
+            show_routes(turn["routes"])
+        if turn.get("search_error"):
+            st.error(turn["search_error"])
         if turn.get("trip"):
-            show_trip(turn["trip"], turn.get("request"), turn.get("run_id"))
+            with st.expander("Saved trip request", expanded=not turn.get("routes")):
+                show_trip(turn["trip"], turn.get("request"), turn.get("run_id"))
 
 
 def main() -> None:
@@ -181,10 +230,16 @@ def main() -> None:
                 state.retry_draft = message
             else:
                 state.failed = None
-                state.history.append({
+                turn = {
                     "role": "assistant", "text": result.get("reply"), "trip": result.get("trip"),
                     "run_id": result.get("run_id"), "request": result.get("request"),
-                })
+                }
+                if turn["request"] and turn["run_id"]:
+                    try:
+                        turn["routes"] = api_request("POST", f"/api/runs/{turn['run_id']}/search")
+                    except PlannerError as error:
+                        turn["search_error"] = str(error)
+                state.history.append(turn)
         st.rerun()
 
 
