@@ -18,6 +18,19 @@ class DatabaseTest(unittest.TestCase):
         create_database(self.path, date(2026, 12, 13), days=1)
         self.db = self.enterContext(closing(connect(self.path)))
 
+    def test_default_timetable_has_185_days_of_departures(self) -> None:
+        path = self.folder / "default.sqlite3"
+        self.assertEqual(create_database(path), 101_010)
+        with closing(connect(path, read_only=True)) as db:
+            daily_counts = db.execute("""
+                SELECT substr(departure_local, 1, 10) AS day, count(*)
+                FROM services GROUP BY day ORDER BY day
+            """).fetchall()
+        self.assertEqual(len(daily_counts), 185)
+        self.assertEqual(daily_counts[0][0], "2026-12-12")
+        self.assertEqual(daily_counts[-1][0], "2027-06-14")
+        self.assertEqual({count for _, count in daily_counts}, {546})
+
     def test_network_and_ordered_legs(self) -> None:
         self.assertEqual(self.db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
         self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])

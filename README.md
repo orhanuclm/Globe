@@ -92,7 +92,7 @@ python -m unittest -v tests.test_request_agent_models
 
 ## Mock timetable
 
-Globe uses a fictional SQLite database in `data/globe.sqlite3`. It contains 22 cities, 120 direct paths and 80 paths with changes. The default 98,280 departures cover 12 December 2026 through 9 June 2027. The [database guide](docs/database-plan.md) explains the tables, the Ciudad Real → Barcelona example and the FastAPI connections.
+Globe uses a fictional SQLite database in `data/globe.sqlite3`. It contains 22 cities, 120 direct paths and 80 paths with changes. The default timetable covers **185 days**, from 12 December 2026 through 14 June 2027 inclusive. At 546 departures per day, that gives **101,010 scheduled services**. The [database guide](docs/database-plan.md) explains the tables, the Ciudad Real → Barcelona example and the FastAPI connections.
 
 The generated database stays out of Git because it can contain local search history. On a fresh checkout, create it once from the project directory. This uses Python's SQLite module and local time zone data. It works offline without Ollama.
 
@@ -106,7 +106,7 @@ With the file present, use Python 3.12 or newer to inspect the two pre-made path
 python -m sqlite3 data/globe.sqlite3 "SELECT route_id,position,connection_id FROM routes JOIN route_legs USING (route_id) WHERE origin_id='CIR' AND destination_id='BCN' ORDER BY route_id,position;"
 ```
 
-The generator refuses to overwrite an existing file. For a different date range, choose a new file.
+The generator refuses to overwrite an existing file. To generate another 185-day timetable safely, use `python -m globe.database --output data/preview.sqlite3`. Changing `--start` alone keeps the 185-day duration. To choose a different duration, supply `--days`.
 
 ```powershell
 python -m globe.database --output data/summer.sqlite3 --start 2027-07-01 --days 31
@@ -122,7 +122,7 @@ Open [database health](http://127.0.0.1:8000/api/health) to check the running se
 python -m globe.gui
 ```
 
-Use `--database data/summer.sqlite3` to select another existing file. Globe listens on `127.0.0.1:8000` by default. The [API schema](http://127.0.0.1:8000/openapi.json) describes the request and response fields.
+FastAPI opens `data/globe.sqlite3` by default. Check `GET /api/health` for `services` of `101010`, `first_date` of `2026-12-12` and `last_date` of `2027-06-14`. To use a custom timetable, start the server with `python -m globe.gui --database data/summer.sqlite3`. The API reads counts and dates from the selected file. Globe listens on `127.0.0.1:8000` by default. The [API schema](http://127.0.0.1:8000/openapi.json) describes the request and response fields.
 
 ### Try the Ciudad Real to Barcelona example
 

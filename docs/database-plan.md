@@ -17,7 +17,9 @@ A **route** is an ordered list of cities in one direction. A **service** is one 
 
 The database contains **120 direct routes and 80 routes with changes**. The 22 cities include Ciudad Real, Madrid, Barcelona, Paris, Amsterdam and Prague. “Prag” and “Praha” share Prague's ID, `PRG`. A path like `BCN-LYS-PAR-BRU-AMS` crosses borders and uses four connections.
 
-By default, 546 departures per day for 180 days give 98,280 services. The generator assigns IDs from the date, connection, mode and local departure time. The €55 train in the example is `2026-12-13-CIR-BCN-train-1400`. Changing its fare leaves that ID intact.
+By default, 546 departures per day for 185 days give **101,010 services**. Local departure dates run from 12 December 2026 through 14 June 2027 inclusive. The generator assigns IDs from the date, connection, mode and local departure time. The €55 train in the example is `2026-12-13-CIR-BCN-train-1400`. Changing its fare leaves that ID intact.
+
+The generator and FastAPI share the default file `data/globe.sqlite3`. FastAPI reads the available dates from that file for health checks, route searches and timetable lookups. The final day can include overnight arrivals on 15 June. For a departure on 15 June, select a timetable covering that date.
 
 ## How the parts will communicate
 

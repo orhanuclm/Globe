@@ -14,7 +14,7 @@ from .mock_network import CITIES, LINKS, VIA_PATHS, departures
 SCHEMA = Path(__file__).with_name("schema.sql")
 DEFAULT_DATABASE = SCHEMA.parent.parent / "data" / "globe.sqlite3"
 DEFAULT_START = date(2026, 12, 12)
-DEFAULT_DAYS = 180
+DEFAULT_DAYS = 185
 STOP_KINDS = {"train": "station", "bus": "bus_stop", "flight": "airport", "ferry": "port"}
 Links = dict[str, tuple[str, int, int]]
 
@@ -136,7 +136,10 @@ def create_database(path: Path, start: date = DEFAULT_START, days: int = DEFAULT
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Create a new fictional Globe timetable.")
+    parser = argparse.ArgumentParser(
+        description="Create a new fictional Globe timetable.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_DATABASE, help="New SQLite file")
     parser.add_argument("--start", type=date.fromisoformat, default=DEFAULT_START, help="First day, YYYY-MM-DD")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="Number of departure dates")
