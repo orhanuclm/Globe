@@ -1,0 +1,24 @@
+{
+  "run_id": "43_tomorrow_is_not_today",
+  "origin": {
+    "city": "Barcelona"
+  },
+  "destination": {
+    "city": "Palma"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "after",
+      "time": "20:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "at",
+      "time": "06:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

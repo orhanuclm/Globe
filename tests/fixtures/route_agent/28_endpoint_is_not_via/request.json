@@ -1,0 +1,21 @@
+{
+  "run_id": "28_endpoint_is_not_via",
+  "origin": {
+    "city": "Prag"
+  },
+  "destination": {
+    "city": "Vienna"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "10:15"
+    }
+  ],
+  "restrictions": {
+    "via": ["Praha"]
+  },
+  "preferences": []
+}

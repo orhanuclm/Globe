@@ -1,0 +1,19 @@
+{
+  "run_id": "39_only_connecting_path_starts",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "18:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

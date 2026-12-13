@@ -1,0 +1,24 @@
+{
+  "run_id": "06_spring_departure",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "27-03-2027",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at",
+      "time": "13:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "17:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": ["shortest_duration"]
+}

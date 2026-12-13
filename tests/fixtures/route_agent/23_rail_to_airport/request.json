@@ -1,0 +1,22 @@
+{
+  "run_id": "23_rail_to_airport",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "París"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "19:45"
+    }
+  ],
+  "restrictions": {
+    "required_modes": ["flight", "train"],
+    "via": ["MAD"]
+  },
+  "preferences": []
+}

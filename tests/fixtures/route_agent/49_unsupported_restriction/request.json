@@ -1,0 +1,15 @@
+{
+  "run_id": "49_unsupported_restriction",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {
+    "fare_limit": 40
+  },
+  "preferences": []
+}

@@ -170,7 +170,19 @@ $result.diagnostics | Format-Table
 
 An exact time stays strict. If nothing qualifies at that time, `suggestion` can offer the closest same-day journey that meets all the other requirements. It stays outside both journey counts. See the [walkthrough](docs/route-agent-plan.md) for all checks. A run ID is used once so a new search cannot overwrite an earlier fare record.
 
-Run `python -m unittest -v tests.test_route_agent` to test the agent, FastAPI, SQLite records and Streamlit together. These tests use temporary databases and fixed replies for the earlier models.
+### Test the Route Agent
+
+Run the [50 saved requests](tests/fixtures/route_agent) from the project directory. The [test suite](tests/test_route_agent_requests.py) starts its own local FastAPI server and gives each case a fresh copy of the fictional timetable. It leaves `runs/` and `data/globe.sqlite3` untouched. No model is needed.
+
+```powershell
+python -m unittest -v tests.test_route_agent_requests
+```
+
+Each test copies its `request.json` into a temporary run and calls the search endpoint. For example, [case 01](tests/fixtures/route_agent/01_train_by_six/request.json) checks that `selected_routes.json` already contains both paths when the agent asks for departures. It compares all nine services with SQLite, then checks the two qualifying train journeys, rejected bus and missed connections in `matching_routes.json`.
+
+The cases combine checks where one request can expose several mistakes. Cases 34 and 35 keep the same 30-minute wait in Madrid and change the minimum from 30 to 31 minutes. Only the first case should accept that connection. Cases 46–50 check that errors leave no completed results.
+
+Run `python -m unittest -v tests.test_route_agent` for the additional integration tests, including Streamlit with fixed replies for the earlier models.
 
 ## Streamlit trip planner
 

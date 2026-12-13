@@ -1,0 +1,21 @@
+{
+  "run_id": "36_airport_change_boundary",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Paris"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "18:35"
+    }
+  ],
+  "restrictions": {
+    "required_modes": ["flight"]
+  },
+  "preferences": []
+}

@@ -1,0 +1,20 @@
+{
+  "run_id": "44_overnight_misses_deadline",
+  "origin": {
+    "city": "Palma de Mallorca",
+    "stop": "Palma Port"
+  },
+  "destination": {
+    "city": "Valencia"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "23:59"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

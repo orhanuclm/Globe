@@ -1,0 +1,24 @@
+{
+  "run_id": "10_strict_arrival_window",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "after",
+      "time": "17:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "before",
+      "time": "18:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

@@ -5,7 +5,7 @@ import socket
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date
 from http.client import HTTPConnection
 from pathlib import Path
@@ -27,30 +27,37 @@ LOOKUP = "/api/timetable/lookup"
 LINKS = ["CIR-BCN", "CIR-MAD", "MAD-BCN"]
 
 
+@contextmanager
+def local_server(runs, database):
+    """Run Globe on an unused loopback port for one test or a whole fixture suite."""
+    app = create_app(runs, database)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            if not server.started:
+                raise RuntimeError("Globe's test server did not start.")
+            yield port
+        finally:
+            server.should_exit = True
+            thread.join(5)
+            if thread.is_alive():
+                raise RuntimeError("Globe's test server did not stop.")
+
+
 class LocalApiTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.path = folder / "test timetable.sqlite3"
         create_database(self.path, date.fromisoformat(DAY), days=2)
         self.runs = folder / "runs"
-        app = create_app(self.runs, self.path)
-        listener = self.enterContext(socket.socket())
-        listener.bind(("127.0.0.1", 0))
-        self.port = listener.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))
-        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
-        thread.start()
-
-        def stop() -> None:
-            server.should_exit = True
-            thread.join(5)
-            self.assertFalse(thread.is_alive())
-
-        self.addCleanup(stop)
-        deadline = time.monotonic() + 5
-        while not server.started and thread.is_alive() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertTrue(server.started)
+        self.port = self.enterContext(local_server(self.runs, self.path))
 
     def request(self, path, body=None, *, status=200):
         with closing(HTTPConnection("127.0.0.1", self.port, timeout=5)) as client:

@@ -1,0 +1,13 @@
+{
+  "run_id": "33_missing_final_transfer_rule",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Brussels"
+  },
+  "travel_date": "15-12-2026",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

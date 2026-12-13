@@ -1,0 +1,18 @@
+{
+  "run_id": "45_bus_connects_after_midnight",
+  "origin": {
+    "city": "Ciudad Real",
+    "stop": "Ciudad Real Coach Station"
+  },
+  "destination": {
+    "city": "Sevilla",
+    "stop": "Sevilla Santa Justa"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {
+    "required_modes": ["train", "bus"],
+    "via": ["Cordoba"]
+  },
+  "preferences": []
+}

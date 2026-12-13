@@ -1,0 +1,27 @@
+{
+  "run_id": "16_suggestion_requires_via",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at",
+      "time": "10:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "18:00"
+    }
+  ],
+  "restrictions": {
+    "allowed_modes": ["train"],
+    "via": ["Madrd"]
+  },
+  "preferences": []
+}

@@ -1,0 +1,16 @@
+{
+  "run_id": "25_excluded_onward_flight",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona",
+    "stop": "Barcelona Airport"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {
+    "excluded_modes": ["flight"]
+  },
+  "preferences": []
+}

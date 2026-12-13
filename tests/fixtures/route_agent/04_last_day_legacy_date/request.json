@@ -1,0 +1,16 @@
+{
+  "run_id": "04_last_day_legacy_date",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "2026-12-15",
+  "time_constraints": [],
+  "restrictions": {
+    "via": ["Madrd"],
+    "excluded_modes": ["bus"]
+  },
+  "preferences": []
+}

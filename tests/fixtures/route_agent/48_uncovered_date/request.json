@@ -1,0 +1,13 @@
+{
+  "run_id": "48_uncovered_date",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "16-12-2026",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

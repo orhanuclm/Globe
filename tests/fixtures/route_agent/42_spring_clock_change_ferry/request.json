@@ -1,0 +1,26 @@
+{
+  "run_id": "42_spring_clock_change_ferry",
+  "origin": {
+    "city": "Barcelona"
+  },
+  "destination": {
+    "city": "Palma"
+  },
+  "travel_date": "27-03-2027",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "after",
+      "time": "20:00"
+    },
+    {
+      "event": "arrival",
+      "relation": "after",
+      "time": "23:59"
+    }
+  ],
+  "restrictions": {
+    "required_modes": ["ferry"]
+  },
+  "preferences": []
+}

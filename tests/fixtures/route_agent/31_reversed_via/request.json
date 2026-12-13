@@ -1,0 +1,21 @@
+{
+  "run_id": "31_reversed_via",
+  "origin": {
+    "city": "Barcelona"
+  },
+  "destination": {
+    "city": "Amsterdam"
+  },
+  "travel_date": "15-12-2026",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at",
+      "time": "06:00"
+    }
+  ],
+  "restrictions": {
+    "via": ["Brussels", "Lyon"]
+  },
+  "preferences": []
+}

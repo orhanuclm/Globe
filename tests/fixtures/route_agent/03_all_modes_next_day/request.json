@@ -1,0 +1,13 @@
+{
+  "run_id": "03_all_modes_next_day",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": ["lowest_fare", "shortest_duration"]
+}

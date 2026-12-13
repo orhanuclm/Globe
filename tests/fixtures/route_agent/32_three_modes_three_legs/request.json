@@ -1,0 +1,16 @@
+{
+  "run_id": "32_three_modes_three_legs",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Brussel"
+  },
+  "travel_date": "15-12-2026",
+  "time_constraints": [],
+  "restrictions": {
+    "required_modes": ["bus", "flight", "train"],
+    "via": ["Madrid", "Paris"]
+  },
+  "preferences": []
+}

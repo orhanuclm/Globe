@@ -1,0 +1,24 @@
+{
+  "run_id": "09_inclusive_lower_bound",
+  "origin": {
+    "city": "München"
+  },
+  "destination": {
+    "city": "Wien"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "departure",
+      "relation": "at_or_after",
+      "time": "09:20"
+    },
+    {
+      "event": "departure",
+      "relation": "before",
+      "time": "17:50"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}

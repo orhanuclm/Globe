@@ -1,0 +1,13 @@
+{
+  "run_id": "47_aliases_for_same_city",
+  "origin": {
+    "city": "München"
+  },
+  "destination": {
+    "city": "MUC"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

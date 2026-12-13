@@ -1,0 +1,21 @@
+{
+  "run_id": "14_nearest_later_arrival",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "at",
+      "time": "17:56"
+    }
+  ],
+  "restrictions": {
+    "allowed_modes": ["train"]
+  },
+  "preferences": []
+}

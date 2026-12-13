@@ -1,0 +1,13 @@
+{
+  "run_id": "41_no_saved_path",
+  "origin": {
+    "city": "Palma de Mallorca"
+  },
+  "destination": {
+    "city": "Vienna"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [],
+  "restrictions": {},
+  "preferences": []
+}

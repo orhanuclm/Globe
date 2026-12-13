@@ -1,0 +1,20 @@
+{
+  "run_id": "21_coach_destination_only",
+  "origin": {
+    "city": "Ciudad Real"
+  },
+  "destination": {
+    "city": "Barcelona",
+    "stop": "Barcelona Coach Station"
+  },
+  "travel_date": "13-12-2026",
+  "time_constraints": [
+    {
+      "event": "arrival",
+      "relation": "by",
+      "time": "18:00"
+    }
+  ],
+  "restrictions": {},
+  "preferences": []
+}
