@@ -44,6 +44,7 @@ class RouteAgentTest(LocalApiTest):
         self.assertEqual(original, (folder / "request.json").read_bytes())
         paths = json.loads((folder / "selected_routes.json").read_text("utf-8"))
         self.assertEqual(paths["run_id"], run_id)
+        self.assertEqual(paths["date"], "13-12-2026")
         self.assertEqual([r["route_id"] for r in paths["routes"]], ["CIR-BCN", "CIR-MAD-BCN"])
         self.assertEqual(json.loads((folder / "matching_routes.json").read_text("utf-8")), result)
         self.assertFalse((folder / "routes_list.json").exists())
@@ -148,13 +149,13 @@ class RouteAgentTest(LocalApiTest):
 
     def test_overnight_transfer_includes_distinct_stops_and_modes(self):
         result = self.search(time_constraints=[], restrictions={"required_modes": ["bus", "train"]})
-        self.assertEqual(result["end_date"], "2026-12-14")
+        self.assertEqual(result["end_date"], "14-12-2026")
         mixed, = result["qualifying_journeys"]
         self.assertEqual([s["mode"] for s in mixed["legs"]], ["train", "bus"])
         self.assertTrue(mixed["legs"][1]["departure_local"].startswith("2026-12-14"))
         self.assertEqual(mixed["duration_minutes"], 25 * 60 + 35)
         last_day = self.search(time_constraints=[], travel_date="2026-12-14")
-        self.assertEqual(last_day["end_date"], "2026-12-14")
+        self.assertEqual(last_day["end_date"], "14-12-2026")
         self.assertEqual(len(last_day["qualifying_journeys"]), 2)
 
     def test_transfer_minimum_at_boundary_and_missing_rule(self):
@@ -253,7 +254,7 @@ class RouteAgentTest(LocalApiTest):
             self.assertEqual(shown["qualifying_journeys"], reference["qualifying_journeys"])
             self.assertEqual(shown["rejected_journeys"], reference["rejected_journeys"])
             displayed = " ".join(line.value for line in app.text)
-            for value in ["€55.00", "€40.00", "Madrid Atocha", "15:30", "18:00"]:
+            for value in ["€55.00", "€40.00", "Madrid Atocha", "13-12-2026 15:30", "13-12-2026 18:00"]:
                 self.assertIn(value, displayed)
 
             prompt = PROMPT.replace("by 18:00", "at 17:50")

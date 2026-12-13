@@ -6,7 +6,7 @@
   "destination": {
     "city": "Barcelona"
   },
-  "travel_date": "2026-12-12",
+  "travel_date": "12-12-2026",
   "time_constraints": [
     {
       "event": "arrival",

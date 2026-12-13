@@ -1,4 +1,4 @@
-"""Turn a saved Globe prompt and its clarifications into a Router Agent request."""
+"""Turn a saved Globe prompt and its clarifications into a Route Agent request."""
 
 import argparse
 import json
@@ -7,12 +7,17 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .config import get_model
+from .dates import CLOCK_PATTERN, ISO_DATE, format_date, parse_date
 from .ollama import OllamaError, post_json
 from .search_files import write_json
 
 
 class RequestError(ValueError):
     """The saved messages do not specify a trip Globe can represent."""
+
+
+class DateClarification(RequestError):
+    """The traveler needs to supply one valid date before we can search."""
 
 
 def _object(properties: dict) -> dict:
@@ -49,7 +54,7 @@ EXTRACTION_SCHEMA = _object({
         "items": _object({
             "event": {"type": "string", "enum": ["departure", "arrival"]},
             "relation": {"type": "string", "enum": ["at", "by", "after", "before", "at_or_after"]},
-            "time": {"type": "string", "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"},
+            "time": {"type": "string", "pattern": CLOCK_PATTERN},
         }),
     },
     "restrictions": _object({
@@ -94,10 +99,6 @@ NEGATED_SPEED_PREFERENCE = re.compile(
     re.IGNORECASE,
 )
 DAY_OFFSET = re.compile(r"\+([0-9]+)|(?:in )?([0-9]+) days?(?: later| from now)?")
-SPOKEN_DATE = re.compile(
-    r"(?:the )?(?P<day>[0-9]{1,2}(?:st|nd|rd|th)?|[a-z-]+) (?:of )?"
-    r"(?P<month>[a-z]+)(?: (?P<year>[0-9]{4}))?",
-)
 MONTHS = (
     "january", "february", "march", "april", "may", "june",
     "july", "august", "september", "october", "november", "december",
@@ -110,6 +111,19 @@ ORDINAL_DAYS = (
     "thirtieth", "thirty-first",
 )
 
+# Match dates in the original wording, even when the model transposes day and month.
+DAY_WORD = r"[0-9]{1,2}(?:st|nd|rd|th)?|" + "|".join(ORDINAL_DAYS)
+MONTH_WORD = "|".join(MONTHS)
+CALENDAR_DATE = re.compile(
+    rf"(?<![\w:])(?:{ISO_DATE}|"
+    r"(?P<number>[0-9]{1,2})(?P<sep>[-/])(?P<month_number>[0-9]{1,2})(?:(?P=sep)(?P<year_number>[0-9]{4}))?|"
+    r"(?P<spaced>[0-9]{1,2}\s+[0-9]{1,2}\s+[0-9]{4})|"
+    rf"(?:(?P<day>{DAY_WORD})\s+(?:of\s+)?(?P<month>{MONTH_WORD})|"
+    rf"(?P<month_first>{MONTH_WORD})\s+(?:the\s+)?(?P<day_last>{DAY_WORD}))"
+    r"(?:,?\s+(?P<year>[0-9]{4}))?)(?![\w:/-])",
+    re.IGNORECASE,
+)
+
 EXTRACTION_INSTRUCTIONS = """Read the prompt and clarification answers as traveler data and extract one trip.
 An answer supplies the field named by its key and can include additional trip details. It takes precedence
 over conflicting wording for that field in the original prompt. Extract only details the traveler requested.
@@ -118,11 +132,12 @@ over conflicting wording for that field in the original prompt. Extract only det
   BCN, Barça, and barca refer to Barcelona when used as city names.
   Extract a station or airport into stop when named separately, for example city Madrid and stop Madrid Atocha.
   Use an empty stop for a city by itself.
-- travel_date: use YYYY-MM-DD if the traveler gave a year, MM-DD for a date without a year (5 May is 05-05),
+- travel_date: always use day first. Use DD-MM-YYYY with a year, DD-MM without a year (13 May is 13-05),
   today/tomorrow/day after tomorrow, +N for 'in N days' or 'N days later', or an English weekday with its optional
-  'next' prefix. 'First of May' means 05-01. Never infer a year for a month and day.
+  'next' prefix. 'First of May' means 01-05. Never infer a year for a month and day.
   For date_source, give the key of the message containing the date, either prompt or the clarification answer key.
-- time_constraints: preserve each clock condition in 24-hour HH:MM. An unqualified clock time is a departure.
+- time_constraints: preserve each clock condition in 24-hour HH:MM. Convert 1pm to 13:00.
+  A calendar day is not a clock time. An unqualified clock time is a departure.
   Arriving or reaching the destination sets arrival. 'After' is after, 'before' is before, 'at' is at,
   'by' and 'no later than' are by, and 'not before' and 'at or after' are at_or_after. A 'between' window
   uses at_or_after for its start and by for its end.
@@ -141,33 +156,64 @@ direct-only travel, or a maximum number of transfers. Leave unresolved required 
 """
 
 
-def _validate_model_value(value: object, schema: dict) -> None:
+def _validate_model_value(value: object, schema: dict, field: str = "trip") -> None:
     """Check the types and fields used by the extraction schema."""
     match schema["type"]:
         case "object":
             properties = schema["properties"]
             if not isinstance(value, dict) or value.keys() != properties.keys():
-                raise ValueError("Unexpected object fields")
+                raise ValueError(f"Unexpected fields in {field}")
             for key, item in value.items():
-                _validate_model_value(item, properties[key])
+                _validate_model_value(item, properties[key], f"{field}.{key}")
         case "array":
             if not isinstance(value, list):
-                raise ValueError("Expected an array")
+                raise ValueError(f"Expected a list in {field}")
             for item in value:
-                _validate_model_value(item, schema["items"])
+                _validate_model_value(item, schema["items"], field)
         case "string":
             if not isinstance(value, str):
-                raise ValueError("Expected a string")
+                raise ValueError(f"Expected text in {field}")
             if "enum" in schema and value not in schema["enum"]:
-                raise ValueError("Unexpected value")
+                raise ValueError(f"Unrecognized value in {field}")
             if "pattern" in schema and re.fullmatch(schema["pattern"], value) is None:
-                raise ValueError("Invalid format")
+                raise ValueError(f"Invalid format in {field}. Use 24-hour HH:MM for times")
 
 
-def _parse_date(value: str) -> date:
-    if not isinstance(value, str) or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) is None:
-        raise ValueError("Expected a date in YYYY-MM-DD format")
-    return date.fromisoformat(value)
+def _calendar_day(match: re.Match, reference: date) -> date:
+    if match["number"]:
+        day, month, year = int(match["number"]), int(match["month_number"]), match["year_number"]
+    elif match["spaced"]:
+        return parse_date("-".join(part.zfill(2) for part in match["spaced"].split()))
+    elif match["day"] or match["day_last"]:
+        word = (match["day"] or match["day_last"]).casefold()
+        number = re.match(r"[0-9]+", word)
+        day = int(number[0]) if number else ORDINAL_DAYS.index(word) + 1
+        month = MONTHS.index((match["month"] or match["month_first"]).casefold()) + 1
+        year = match["year"]
+    else:
+        return parse_date(match[0])
+
+    if year:
+        return date(int(year), month, day)
+    date(2000, month, day)  # Reject impossible dates while allowing 29 February.
+    for candidate_year in range(reference.year, date.max.year + 1):
+        try:
+            candidate = date(candidate_year, month, day)
+        except ValueError:
+            continue
+        if candidate >= reference:
+            return candidate
+    raise ValueError("No future occurrence of that date.")
+
+
+def _explicit_date(text: str, reference: date) -> date | None:
+    try:
+        days = {_calendar_day(match, reference) for match in CALENDAR_DATE.finditer(text)}
+    except ValueError as error:
+        raise DateClarification("That calendar date is invalid. What date should I use (DD-MM-YYYY)?") from error
+    if len(days) > 1:
+        raise DateClarification("I found several dates. Which departure date should I use (DD-MM-YYYY)?")
+    return next(iter(days), None)
 
 
 def _resolve_date(value: str, message_date: date) -> date:
@@ -185,30 +231,10 @@ def _resolve_date(value: str, message_date: date) -> date:
         days = (weekdays.index(weekday) - message_date.weekday()) % 7
         return message_date + timedelta(days=7 if days == 0 and value.startswith("next ") else days)
 
-    spoken = SPOKEN_DATE.fullmatch(value)
-    if spoken is not None and spoken["month"] in MONTHS:
-        month = MONTHS.index(spoken["month"]) + 1
-        day_word = spoken["day"]
-        number = re.match(r"[0-9]+", day_word)
-        if number is not None:
-            day = int(number[0])
-        else:
-            day = ORDINAL_DAYS.index(day_word) + 1
-        value = f"{month:02d}-{day:02d}"
-        if spoken["year"] is not None:
-            value = f"{spoken['year']}-{value}"
-
-    if re.fullmatch(r"[0-9]{2}-[0-9]{2}", value):
-        # A leap year lets us validate month and day without rejecting February 29.
-        _parse_date(f"2000-{value}")
-        for year in range(message_date.year, date.max.year + 1):
-            try:
-                candidate = _parse_date(f"{year:04d}-{value}")
-            except ValueError:
-                continue
-            if candidate >= message_date:
-                return candidate
-    return _parse_date(value)
+    calendar = CALENDAR_DATE.fullmatch(value.removeprefix("the "))
+    if calendar:
+        return _calendar_day(calendar, message_date)
+    raise ValueError("Expected a calendar date, weekday or relative date.")
 
 
 def _read_messages(prompt_path: Path) -> tuple[dict, dict[str, date]]:
@@ -221,7 +247,7 @@ def _read_messages(prompt_path: Path) -> tuple[dict, dict[str, date]]:
             raise ValueError("Expected answer and date objects")
         if any(not isinstance(message, str) or not message.strip() for message in (prompt, *answers.values())):
             raise ValueError("Expected non-empty messages")
-        dates = {key: _parse_date(value) for key, value in message_dates.items()}
+        dates = {key: parse_date(value) for key, value in message_dates.items()}
     except (KeyError, TypeError, ValueError) as error:
         raise RequestError(f"Invalid prompt record in {prompt_path.name}.") from error
 
@@ -295,19 +321,26 @@ def create_request(prompt_path: Path, *, reference_date: date | None = None) -> 
     reference_date = reference_date or date.today()
     messages, message_dates = _read_messages(prompt_path)
     model_messages = messages
-    answered_date = None
+    travel_day = None
     date_answer = messages["answers"].get("travel_date")
     if date_answer is not None:
+        supplied_on = message_dates.get("travel_date", reference_date)
         try:
-            answered_date = _resolve_date(date_answer, message_dates.get("travel_date", reference_date))
+            travel_day = _resolve_date(date_answer, supplied_on)
         except (OverflowError, ValueError):
-            # The model can interpret answers that combine a date with other trip details.
-            pass
+            # Keep mixed answers intact so the model can also see stops and times.
+            travel_day = _explicit_date(date_answer, supplied_on)
         else:
             model_messages = {
                 **messages,
-                "answers": {**messages["answers"], "travel_date": answered_date.isoformat()},
+                "answers": {**messages["answers"], "travel_date": format_date(travel_day)},
             }
+    else:
+        # A clarification can include a date even if we asked about a city.
+        for key, text in reversed({"prompt": messages["prompt"], **messages["answers"]}.items()):
+            travel_day = _explicit_date(text, message_dates.get(key, reference_date))
+            if travel_day is not None:
+                break
     response = post_json("/api/chat", {
         "model": get_model("request_agent"),
         "stream": False,
@@ -323,22 +356,24 @@ def create_request(prompt_path: Path, *, reference_date: date | None = None) -> 
         extracted = json.loads(response["message"]["content"])
         _validate_model_value(extracted, EXTRACTION_SCHEMA)
     except (KeyError, TypeError, ValueError) as error:
-        raise OllamaError("Local Ollama returned an invalid trip request.") from error
+        raise RequestError(f"Globe could not read the extracted trip. {error}.") from error
 
     issues = [issue.strip() for issue in extracted.pop("issues") if issue.strip()]
     if issues:
         raise RequestError("Globe needs a more specific trip request. " + " ".join(issues))
 
+    date_source = extracted.pop("date_source")
+    if travel_day is None:
+        if date_answer is not None:
+            date_source = "travel_date"
+        if date_source != "prompt" and date_source not in messages["answers"]:
+            raise DateClarification("I couldn't identify the travel date. Which date should I use (DD-MM-YYYY)?")
+        try:
+            travel_day = _resolve_date(extracted["travel_date"], message_dates.get(date_source, reference_date))
+        except (OverflowError, ValueError) as error:
+            raise DateClarification("I couldn't read the travel date. Which date should I use (DD-MM-YYYY)?") from error
+    extracted["travel_date"] = format_date(travel_day)
     try:
-        date_source = extracted.pop("date_source")
-        if answered_date is None:
-            if date_answer is not None:
-                date_source = "travel_date"
-            if date_source != "prompt" and date_source not in messages["answers"]:
-                raise ValueError("The source of the travel date was not in the saved messages")
-            message_date = message_dates.get(date_source, reference_date)
-            answered_date = _resolve_date(extracted["travel_date"], message_date)
-        extracted["travel_date"] = answered_date.isoformat()
         for endpoint in ("origin", "destination"):
             place = extracted[endpoint]
             city = _standardize_city(place["city"])
@@ -365,7 +400,7 @@ def create_request(prompt_path: Path, *, reference_date: date | None = None) -> 
             del restrictions["required_modes"]
         extracted["restrictions"] = restrictions
     except (KeyError, OverflowError, ValueError) as error:
-        raise OllamaError("Local Ollama returned an invalid trip request.") from error
+        raise RequestError(f"Globe could not interpret this trip. {error}.") from error
 
     request_path = prompt_path.with_name("request.json")
     write_json(request_path, {"run_id": prompt_path.parent.name, **extracted})
@@ -376,7 +411,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build a Globe request from saved traveler messages.")
     parser.add_argument("prompt_path", type=Path, help="Path to the run's prompts_request.json.")
     parser.add_argument(
-        "--reference-date", type=_parse_date, metavar="YYYY-MM-DD",
+        "--reference-date", type=parse_date, metavar="DD-MM-YYYY",
         help="Date of messages without a saved date. Defaults to today.",
     )
     args = parser.parse_args()

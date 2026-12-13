@@ -94,7 +94,7 @@ The [local server](../globe/gui.py) opens one SQLite connection per timetable re
 | --- | --- | --- |
 | Planner or terminal | `POST /api/chat` | A reply or a completed prompt and answers with their `run_id`. |
 | Terminal or browser | `GET /api/health` | Counts of cities, routes and services, plus the first and last departure dates. |
-| Terminal or Route Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13` | Pre-made paths, ordered legs, local departure counts for the day and the distinct connection IDs. Only the first leg must have a departure on this date. |
+| Terminal or Route Agent | `GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=13-12-2026` | Pre-made paths, ordered legs, local departure counts for the day and the distinct connection IDs. Only the first leg must have a departure on this date. |
 | Terminal or Route Agent | `POST /api/timetable/lookup` | All modes, service IDs, station and stop details, local and UTC times, fares in euro cents and relevant transfer rules. |
 
 ### Timetable lookup body
@@ -102,11 +102,11 @@ The [local server](../globe/gui.py) opens one SQLite connection per timetable re
 ```json
 {
   "connection_ids": ["CIR-BCN", "CIR-MAD", "MAD-BCN"],
-  "start_date": "2026-12-13"
+  "start_date": "13-12-2026"
 }
 ```
 
-The default looks up one local departure day. An arrival after midnight stays with its departure. To include onward services leaving the next day, set `end_date` to `2026-12-14`. Both dates are inclusive. Check transfer times using UTC timestamps so clock changes are handled correctly.
+The default looks up one local departure day. An arrival after midnight stays with its departure. To include onward services leaving the next day, set `end_date` to `14-12-2026`. Both dates are inclusive. Check transfer times using UTC timestamps so clock changes are handled correctly.
 
 Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id` starts a tracked lookup using `start_date` as the travel date. Each returned service and fare is saved once in `search_services`. Repeated calls reuse that fare. For a full search, let the search endpoint reserve the run ID and perform the lookups.
 

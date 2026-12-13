@@ -8,6 +8,7 @@ from itertools import pairwise, product
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .dates import format_date, parse_date
 from .mock_network import CITIES, LINKS, VIA_PATHS, departures
 
 
@@ -141,7 +142,7 @@ def main() -> None:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_DATABASE, help="New SQLite file")
-    parser.add_argument("--start", type=date.fromisoformat, default=DEFAULT_START, help="First day, YYYY-MM-DD")
+    parser.add_argument("--start", type=parse_date, default=format_date(DEFAULT_START), help="First day, DD-MM-YYYY")
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS, help="Number of departure dates")
     args = parser.parse_args()
     try:
@@ -152,7 +153,8 @@ def main() -> None:
         parser.error(str(error))
     print(f"Created {args.output}")
     print(f"{len(CITIES)} cities, 200 routes (120 direct, 80 connecting), {count:,} services")
-    print(f"Departure dates: {args.start} through {args.start + timedelta(days=args.days - 1)}")
+    last_day = args.start + timedelta(days=args.days - 1)
+    print(f"Departure dates: {format_date(args.start)} through {format_date(last_day)}")
 
 
 if __name__ == "__main__":

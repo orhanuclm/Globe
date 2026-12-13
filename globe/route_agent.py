@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .dates import CLOCK_PATTERN, GlobeDate, format_date
 from .search_files import write_json
 from .timetable_api import Lookup, Route, RouteList, Service, Stop, Timetable, TimetableAPI
 
@@ -30,7 +31,7 @@ class Place(RequestFields):
 class TimeConstraint(RequestFields):
     event: Literal["departure", "arrival"]
     relation: Literal["at", "by", "before", "after", "at_or_after"]
-    time: str = Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    time: str = Field(pattern=CLOCK_PATTERN)
 
     def difference(self, day: date, local: datetime) -> int:
         """Compare dated local minutes. Tomorrow morning misses today's deadline."""
@@ -49,7 +50,7 @@ class TripRequest(RequestFields):
     run_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
     origin: Place
     destination: Place
-    travel_date: date
+    travel_date: GlobeDate
     time_constraints: list[TimeConstraint]
     restrictions: Restrictions
     preferences: list[Literal["lowest_fare", "shortest_duration"]]
@@ -236,7 +237,7 @@ def match_routes(trip: TripRequest, paths: RouteList, table: Timetable) -> dict:
         suggestion = None
     return {
         "run_id": trip.run_id, "candidate_route_count": len(paths.routes),
-        "start_date": table.start_date.isoformat(), "end_date": table.end_date.isoformat(),
+        "start_date": format_date(table.start_date), "end_date": format_date(table.end_date),
         "services_retrieved": len(table.services), "currency": table.currency,
         "qualifying_journeys": qualifying, "rejected_journeys": rejected,
         "diagnostics": diagnostics, "suggestion": suggestion,

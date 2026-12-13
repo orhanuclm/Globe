@@ -18,7 +18,7 @@ PROMPT = "Find me the cheapest train to Barcelona tomorrow arriving by 18:00."
 EXAMPLE = {
     "origin": {"city": "Ciudad Real"},
     "destination": {"city": "Barcelona"},
-    "travel_date": "2026-12-12",
+    "travel_date": "12-12-2026",
     "time_constraints": [{"event": "arrival", "relation": "by", "time": "18:00"}],
     "restrictions": {"allowed_modes": ["train"]},
     "preferences": ["lowest_fare"],
@@ -46,6 +46,54 @@ class RequestAgentTest(unittest.TestCase):
         }), encoding="utf-8")
         self.ollama = self.enterContext(patch("globe.request_agent.post_json", return_value=model_reply()))
 
+    def test_gui_may_departure_survives_reversed_model_date(self):
+        fixture = Path(__file__).parent / "fixtures" / "request_agent" / "21_gui_may_departure"
+        original = (fixture / "prompts_request.json").read_bytes()
+        self.prompt_path.write_bytes(original)
+        expected = json.loads((fixture / "expected_request.json").read_text(encoding="utf-8"))
+        expected["run_id"] = self.prompt_path.parent.name
+        # Replay the failing Ollama response, then simulate a model that swaps the numbers.
+        for model_date in ("13-05", "05-13", "2027-03-05"):
+            with self.subTest(model_date=model_date):
+                self.ollama.return_value = model_reply(
+                    travel_date=model_date, preferences=["shortest_duration"],
+                    time_constraints=[{"event": "departure", "relation": "at", "time": "13:00"}],
+                )
+                path = create_request(self.prompt_path)
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")), expected)
+                self.assertEqual(self.prompt_path.read_bytes(), original)
+
+    def test_calendar_wording_overrides_plausible_but_wrong_dates(self):
+        for wording, expected in (
+            ("3 May", "03-05-2027"), ("May 3rd, 2027", "03-05-2027"),
+            ("03-05-2027", "03-05-2027"), ("03/05/2027", "03-05-2027"),
+            ("2027-05-03", "03-05-2027"), ("the first of May", "01-05-2027"),
+            ("29 February", "29-02-2028"), ("13 December", "13-12-2026"),
+        ):
+            with self.subTest(wording=wording):
+                self.prompt_path.write_text(json.dumps({
+                    "prompt": f"Ciudad Real to Barcelona on {wording} at 13:00.", "answers": {},
+                }), encoding="utf-8")
+                self.ollama.return_value = model_reply(travel_date="05-03")
+                path = create_request(self.prompt_path, reference_date=date(2026, 12, 13))
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["travel_date"], expected)
+
+    @patch("globe.prompt_agent.post_json", return_value=decision())
+    def test_invalid_or_multiple_dates_ask_for_one_date_and_keep_the_trip(self, clarify):
+        for bad_date in ("31 February", "13 May or 14 May", "31-04-2027"):
+            with self.subTest(bad_date=bad_date):
+                agent = PromptAgent(self.runs, build_request=True)
+                prompt = "Ciudad Real to Barcelona on " + bad_date
+                first = agent.handle_result(GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent=prompt))
+                self.assertIn("DD-MM-YYYY", first.reply)
+                self.assertFalse(first.request_path.with_name("request.json").exists())
+                last = agent.handle_result(GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent="13-05-2027"))
+                self.assertEqual(first.run_id, last.run_id)
+                saved = json.loads(last.request_path.read_text(encoding="utf-8"))
+                self.assertEqual((saved["prompt"], saved["answers"]), (prompt, {"travel_date": "13-05-2027"}))
+                result = json.loads(last.structured_request_path.read_text(encoding="utf-8"))
+                self.assertEqual(result["travel_date"], "13-05-2027")
+
     def test_documented_handoff_uses_the_folder_id_and_preserves_input(self) -> None:
         original = self.prompt_path.read_bytes()
         path = create_request(self.prompt_path, reference_date=date(2026, 12, 11))
@@ -66,8 +114,8 @@ class RequestAgentTest(unittest.TestCase):
 
         path = create_request(self.prompt_path)
         model_input = json.loads(self.ollama.call_args.args[1]["messages"][-1]["content"])
-        self.assertEqual(model_input["answers"]["travel_date"], "2026-12-17")
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["travel_date"], "2026-12-17")
+        self.assertEqual(model_input["answers"]["travel_date"], "17-12-2026")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["travel_date"], "17-12-2026")
 
     def test_city_names_use_standard_spelling_and_casing(self) -> None:
         self.ollama.return_value = model_reply(
@@ -122,7 +170,7 @@ class RequestAgentTest(unittest.TestCase):
         for override in ({"travel_date": "2026-02-30"}, {"time_constraints": [
             {"event": "arrival", "relation": "by", "time": "25:00"},
         ]}, {"run_id": "other-run"}):
-            with self.subTest(override=override), self.assertRaises(OllamaError):
+            with self.subTest(override=override), self.assertRaises(RequestError):
                 self.ollama.return_value = model_reply(**override)
                 create_request(self.prompt_path)
             self.assertEqual(path.read_bytes(), original)
@@ -154,6 +202,6 @@ class RequestAgentTest(unittest.TestCase):
         self.assertEqual(complete.run_id, waiting.run_id)
         self.assertTrue(complete.structured_request_path.is_file())
         saved = json.loads(complete.request_path.read_text(encoding="utf-8"))
-        self.assertEqual(saved["message_dates"], {"prompt": "2026-12-11", "origin": "2026-12-12"})
+        self.assertEqual(saved["message_dates"], {"prompt": "11-12-2026", "origin": "12-12-2026"})
         request = json.loads(complete.structured_request_path.read_text(encoding="utf-8"))
-        self.assertEqual(request["travel_date"], "2026-12-12")
+        self.assertEqual(request["travel_date"], "12-12-2026")

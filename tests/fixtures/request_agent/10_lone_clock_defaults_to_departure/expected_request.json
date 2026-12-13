@@ -6,7 +6,7 @@
   "destination": {
     "city": "Barcelona"
   },
-  "travel_date": "2027-03-06",
+  "travel_date": "06-03-2027",
   "time_constraints": [
     {
       "event": "departure",

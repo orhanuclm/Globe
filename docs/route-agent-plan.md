@@ -34,7 +34,7 @@ The Request Agent has already understood the sentence. The Route Agent opens `ru
   "run_id": "demo-13",
   "origin": {"city": "Ciudad Real"},
   "destination": {"city": "Barcelona"},
-  "travel_date": "2026-12-13",
+  "travel_date": "13-12-2026",
   "time_constraints": [
     {"event": "arrival", "relation": "by", "time": "18:00"}
   ],
@@ -50,7 +50,7 @@ The Request Agent has already understood the sentence. The Route Agent opens `ru
 Only FastAPI opens `data/globe.sqlite3` during a search. Streamlit and the terminal call `POST /api/runs/{run_id}/search`. The agent uses the registered FastAPI timetable handlers inside that same process. You can also call those handlers individually to inspect the data.
 
 ```http
-GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13
+GET /api/routes?origin=Ciudad%20Real&destination=Barcelona&date=13-12-2026
 ```
 
 FastAPI resolves the city names, checks the pre-made `routes` table and reads `route_legs` and `connections` in travel order. A candidate needs a first departure on the requested local date. An onward departure may be on a later day.
@@ -70,7 +70,7 @@ Send the distinct connection IDs from step 2 in one request to **`POST /api/time
 {
   "run_id": "demo-13",
   "connection_ids": ["CIR-BCN", "CIR-MAD", "MAD-BCN"],
-  "start_date": "2026-12-13"
+  "start_date": "13-12-2026"
 }
 ```
 

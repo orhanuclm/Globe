@@ -1,0 +1,11 @@
+{
+  "run_id": "21_gui_may_departure",
+  "origin": {"city": "Ciudad Real"},
+  "destination": {"city": "Barcelona"},
+  "travel_date": "13-05-2027",
+  "time_constraints": [
+    {"event": "departure", "relation": "at", "time": "13:00"}
+  ],
+  "restrictions": {},
+  "preferences": []
+}

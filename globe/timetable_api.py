@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from .database import connect
+from .dates import GlobeDate, format_date
 
 
 logger = logging.getLogger(__name__)
@@ -21,8 +22,8 @@ class Health(BaseModel):
     cities: int
     routes: int
     services: int
-    first_date: Date
-    last_date: Date
+    first_date: GlobeDate
+    last_date: GlobeDate
 
 
 class Leg(BaseModel):
@@ -41,7 +42,7 @@ class Route(BaseModel):
 class RouteList(BaseModel):
     origin: str
     destination: str
-    date: Date
+    date: GlobeDate
     routes: list[Route]
     connection_ids: list[str]
     reason: str | None = None
@@ -51,8 +52,8 @@ class Lookup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     connection_ids: list[str] = Field(min_length=1, max_length=200)
-    start_date: Date
-    end_date: Date | None = Field(default=None, description="Last local departure date, inclusive.")
+    start_date: GlobeDate
+    end_date: GlobeDate | None = Field(default=None, description="Last local departure date, inclusive.")
     run_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,128}$",
                                description="Omit for a read-only preview.")
 
@@ -86,8 +87,8 @@ class Transfer(BaseModel):
 
 class Timetable(BaseModel):
     run_id: str | None
-    start_date: Date
-    end_date: Date
+    start_date: GlobeDate
+    end_date: GlobeDate
     currency: str = "EUR"
     services: list[Service]
     stops: list[Stop]
@@ -119,7 +120,7 @@ def _coverage(db: sqlite3.Connection) -> tuple[Date, Date]:
 def _check_dates(db: sqlite3.Connection, start: Date, end: Date) -> None:
     first, last = _coverage(db)
     if start < first or end > last:
-        raise HTTPException(422, f"Departures are available from {first} through {last}.")
+        raise HTTPException(422, f"Departures are available from {format_date(first)} through {format_date(last)}.")
 
 
 def _city(db: sqlite3.Connection, name: str) -> sqlite3.Row:
@@ -229,7 +230,7 @@ class TimetableAPI:
             )
 
     def routes(self, origin: Annotated[str, Query(max_length=100)], destination: Annotated[str, Query(max_length=100)],
-               date: Date) -> RouteList:
+               date: GlobeDate) -> RouteList:
         """Find pre-made paths and their ordered connections before filtering by mode or fare."""
         with database_session(self.database_path) as db:
             return _paths(db, origin, destination, date)

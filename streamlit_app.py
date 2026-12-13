@@ -11,6 +11,8 @@ from uuid import uuid4
 
 import streamlit as st
 
+from globe.dates import CLOCK_FORMAT, format_date
+
 
 API_PORT = int(os.environ.get("GLOBE_API_PORT", "8000"))
 STYLE = Path(__file__).parent / "globe" / "planner.css"
@@ -107,8 +109,8 @@ def show_journey(journey: dict) -> None:
             start = datetime.fromisoformat(leg["departure_local"])
             end = datetime.fromisoformat(leg["arrival_local"])
             st.text(
-                f"{leg['mode'].title()}  ·  {start:%d %b %H:%M} {leg['departure_stop']} → "
-                f"{end:%d %b %H:%M} {leg['arrival_stop']}  ·  €{leg['fare_cents'] / 100:.2f}"
+                f"{leg['mode'].title()}  ·  {format_date(start)} {start:{CLOCK_FORMAT}} {leg['departure_stop']} → "
+                f"{format_date(end)} {end:{CLOCK_FORMAT}} {leg['arrival_stop']}  ·  €{leg['fare_cents'] / 100:.2f}"
             )
 
 

@@ -2,7 +2,7 @@
 
 import json
 import unittest
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -34,7 +34,7 @@ class PromptAgentTest(unittest.TestCase):
         message_dates = record.pop("message_dates")
         self.assertEqual(set(message_dates), {"prompt", *record["answers"]})
         for value in message_dates.values():
-            self.assertEqual(date.fromisoformat(value).isoformat(), value)
+            self.assertEqual(datetime.strptime(value, "%d-%m-%Y").strftime("%d-%m-%Y"), value)
         return record
 
     @patch("globe.prompt_agent.post_json")

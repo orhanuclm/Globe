@@ -74,6 +74,8 @@ python -m unittest -v tests.test_prompt_agent_models
 
 ## Request Agent
 
+Globe uses day-first `DD-MM-YYYY` dates and 24-hour `HH:MM` clocks. For example, “leaving at 1pm at 13 may” on 13 December 2026 means a departure at `13:00` on `13-05-2027`. Python checks calendar dates in the original message before using a model’s interpretation. If the date is invalid or several dates are given, Globe asks for one valid departure date.
+
 In the Barcelona example above, the Request Agent reads the original prompt and the “Ciudad Real” clarification. It takes the origin from the answer, resolves “tomorrow” using the date of the original message, and records arrival by 18:00. It records train travel as a requirement and lowest fare as the ranking preference. The [Route Agent](#route-agent) reads the resulting [`request.json`](docs/request-json.md).
 
 To process an existing file directly, pass its path from the project directory.
@@ -82,9 +84,9 @@ To process an existing file directly, pass its path from the project directory.
 python -m globe.request_agent "runs/<run_id>/prompts_request.json"
 ```
 
-Add `--reference-date YYYY-MM-DD` to supply the message date for an older file without saved dates. Python callers can use `globe.request_agent.create_request`, which returns the path of the new file.
+Add `--reference-date DD-MM-YYYY` to supply the message date for an older file without saved dates. Python callers can use `globe.request_agent.create_request`, which returns the path of the new file.
 
-The [20 saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
+The [21 saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
 
 ```powershell
 python -m unittest -v tests.test_request_agent_models
@@ -109,7 +111,7 @@ python -m sqlite3 data/globe.sqlite3 "SELECT route_id,position,connection_id FRO
 The generator refuses to overwrite an existing file. To generate another 185-day timetable safely, use `python -m globe.database --output data/preview.sqlite3`. Changing `--start` alone keeps the 185-day duration. To choose a different duration, supply `--days`.
 
 ```powershell
-python -m globe.database --output data/summer.sqlite3 --start 2027-07-01 --days 31
+python -m globe.database --output data/summer.sqlite3 --start 01-07-2027 --days 31
 ```
 
 Edit [the fictional network and schedules](globe/mock_network.py) to change the inputs. The [SQL schema](globe/schema.sql) defines the database structure. Run `python -m unittest -v tests.test_database` to check the network and example journeys in temporary databases.
@@ -122,7 +124,7 @@ Open [database health](http://127.0.0.1:8000/api/health) to check the running se
 python -m globe.gui
 ```
 
-FastAPI opens `data/globe.sqlite3` by default. Check `GET /api/health` for `services` of `101010`, `first_date` of `2026-12-12` and `last_date` of `2027-06-14`. To use a custom timetable, start the server with `python -m globe.gui --database data/summer.sqlite3`. The API reads counts and dates from the selected file. Globe listens on `127.0.0.1:8000` by default. The [API schema](http://127.0.0.1:8000/openapi.json) describes the request and response fields.
+FastAPI opens `data/globe.sqlite3` by default. Check `GET /api/health` for `services` of `101010`, `first_date` of `12-12-2026` and `last_date` of `14-06-2027`. To use a custom timetable, start the server with `python -m globe.gui --database data/summer.sqlite3`. The API reads counts and dates from the selected file. Globe listens on `127.0.0.1:8000` by default. The [API schema](http://127.0.0.1:8000/openapi.json) describes the request and response fields.
 
 ### Try the Ciudad Real to Barcelona example
 
@@ -130,7 +132,7 @@ Run this in a second PowerShell terminal. The first call finds pre-made paths fo
 
 ```powershell
 $base = 'http://127.0.0.1:8000/api'
-$paths = Invoke-RestMethod -Uri "$base/routes?origin=Ciudad%20Real&destination=Barcelona&date=2026-12-13"
+$paths = Invoke-RestMethod -Uri "$base/routes?origin=Ciudad%20Real&destination=Barcelona&date=13-12-2026"
 $paths.routes | ConvertTo-Json -Depth 5
 
 $body = @{ connection_ids = $paths.connection_ids; start_date = $paths.date } | ConvertTo-Json

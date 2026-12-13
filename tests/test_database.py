@@ -74,7 +74,7 @@ class DatabaseTest(unittest.TestCase):
         fixtures = Path(__file__).parent / "fixtures" / "request_agent"
         for file in fixtures.glob("*/expected_request.json"):
             req = json.loads(file.read_text(encoding="utf-8"))
-            day = date.fromisoformat(req["travel_date"])
+            day = datetime.strptime(req["travel_date"], "%d-%m-%Y").date()
             self.assertTrue(DEFAULT_START <= day < DEFAULT_START + timedelta(days=DEFAULT_DAYS))
             endpoints = []
             for key in ("origin", "destination"):

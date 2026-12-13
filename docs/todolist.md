@@ -3,6 +3,10 @@
 DONE    -Create Route Agent Mock Database with SQL
 DONE    -Connect FastAPI to the route database
 DONE    -Test FastAPI with the mock timetable
+DONE    -Create Route Agent Logic
+DONE    -Fix the Date mismatch Error
+DONE        Use a consistent format across the agents, GUI, saved calendar dates and FastAPI
+DONE    -Test The Workflow with Implemented Route Agent
 
 **Request Agent**
 

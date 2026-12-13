@@ -17,7 +17,7 @@ On 11 December 2026, the traveler says “Find me the cheapest train to Barcelon
 }
 ```
 
-New runs also save a `message_dates` object in `prompts_request.json`. It records the local calendar date for `prompt` and each answer key, such as `origin`. A relative date uses the date of the message containing it. For older files, `--reference-date YYYY-MM-DD` supplies the date for undated messages. The default is the current local date.
+New runs also save a `message_dates` object in `prompts_request.json`. It records the local calendar date for `prompt` and each answer key, such as `origin`. A relative date uses the date of the message containing it. For older files, `--reference-date DD-MM-YYYY` supplies the date for undated messages. The default is the current local date.
 
 ### Output from the Request Agent (`request.json`)
 
@@ -32,7 +32,7 @@ The Request Agent takes the run ID from the containing folder and puts the “Ci
   "destination": {
     "city": "Barcelona"
   },
-  "travel_date": "2026-12-12",
+  "travel_date": "12-12-2026",
   "time_constraints": [
     {"event": "arrival", "relation": "by", "time": "18:00"}
   ],
@@ -47,11 +47,13 @@ The [Route Agent](route-agent-plan.md) checks paths, stops, times, transfers, mo
 
 ## Fields
 
+New calendar fields in saved requests, search records and FastAPI responses use `DD-MM-YYYY`. Existing `YYYY-MM-DD` dates remain readable. Clock conditions use `HH:MM`. SQLite dates, service IDs and timestamps with time zone offsets retain their ISO representation so existing searches and overnight comparisons stay valid. Globe preserves the traveler’s own words in the original prompt and answers.
+
 | Field | What it holds |
 | --- | --- |
 | `run_id` | The ID of this search, shared by its saved files. |
 | `origin`, `destination` | A timetable city name and an optional `stop` when the traveler names a specific station, stop, or airport. |
-| `travel_date` | The calendar date as `YYYY-MM-DD`. Relative dates use the calendar date of the message that supplied the date. A calendar date without a year uses its next occurrence, including the message date itself. |
+| `travel_date` | The calendar date as `DD-MM-YYYY`. Relative dates use the calendar date of the message that supplied the date. A calendar date without a year uses its next occurrence, including the message date itself. |
 | `time_constraints` | A list of conditions on the first departure or final arrival. Each condition keeps the endpoint event, the time relation, and the local clock time as `HH:MM`. An empty list means the traveler supplied no clock conditions. |
 | `restrictions` | Hard requirements. An empty object means the traveler supplied no additional restrictions. |
 | `preferences` | The traveler's requested sorting criteria, such as `lowest_fare` or `shortest_duration`. An empty list means the traveler gave no ranking preference. |

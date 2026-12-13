@@ -6,7 +6,7 @@
   "destination": {
     "city": "Córdoba"
   },
-  "travel_date": "2027-03-07",
+  "travel_date": "07-03-2027",
   "time_constraints": [
     {
       "event": "departure",

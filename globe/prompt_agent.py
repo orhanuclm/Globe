@@ -9,9 +9,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from .config import get_model
+from .dates import format_date
 from .greeting import GreetingResult, Intent, handle_prompt as classify_prompt
 from .ollama import OllamaError, post_json
-from .request_agent import create_request
+from .request_agent import DateClarification, create_request
 from .search_files import write_json
 
 
@@ -36,6 +37,7 @@ CLARIFICATION_INSTRUCTIONS = """Check whether the traveler's original prompt and
 Set has_origin to true if they say where the trip starts.
 Set has_destination to true if they say where they are going.
 Set has_travel_date to true if they state a day, including relative days like tomorrow or next Friday.
+Numeric dates are day-month-year (DD-MM-YYYY). Read both 1pm and 13:00 as the same time.
 A city alias, a small typo, a station, or an airport can identify a place.
 A clock time alone does not give a day. Ignore other trip details.
 An answer in answers is for the field named by its key. It may also supply other details.
@@ -113,7 +115,7 @@ class PromptAgent:
         message = greeting.prompt_for_agent
         if message is None or not message.strip():
             raise ValueError("A routing decision must include the traveler's message.")
-        message_date = (received_on or date.today()).isoformat()
+        message_date = format_date(received_on or date.today())
         pending_field = self._pending_field
         run_id = self._run_id or uuid4().hex
         request_path = self._runs_directory / run_id / "prompts_request.json"
@@ -148,7 +150,11 @@ class PromptAgent:
         if next_field is None and self._build_request:
             # Keep the saved handoff and current question available if extraction fails.
             self._run_id = run_id
-            structured_request_path = create_request(request_path)
+            try:
+                structured_request_path = create_request(request_path)
+            except DateClarification as error:
+                self._pending_field = "travel_date"
+                return PromptResult(greeting.intent, str(error), run_id, request_path)
         self._run_id = run_id if next_field is not None else None
         self._pending_field = next_field
         return PromptResult(greeting.intent, question, run_id, request_path, structured_request_path)

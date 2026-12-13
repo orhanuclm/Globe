@@ -72,8 +72,10 @@ class TimetableApiTest(LocalApiTest):
     def test_course_example_uses_real_paths_and_all_modes(self):
         health = self.request("/api/health")
         self.assertEqual(health, {"status": "ok", "cities": 22, "routes": 200, "services": 1092,
-                                  "first_date": DAY, "last_date": "2026-12-14"})
+                                  "first_date": "13-12-2026", "last_date": "14-12-2026"})
         paths = self.routes("  Ciudad   REAL ", "Barça")
+        self.assertEqual(paths["date"], "13-12-2026")
+        self.assertEqual(self.routes(day=paths["date"]), paths)
         self.assertEqual(paths["destination"], "Barcelona")
         self.assertEqual([r["route_id"] for r in paths["routes"]], ["CIR-BCN", "CIR-MAD-BCN"])
         self.assertEqual(paths["connection_ids"], LINKS)
@@ -81,7 +83,8 @@ class TimetableApiTest(LocalApiTest):
         self.assertEqual([(leg["destination"], leg["departures_on_date"]) for leg in via],
                          [("Madrid", 1), ("Barcelona", 6)])
 
-        result = self.request(LOOKUP, {"connection_ids": paths["connection_ids"], "start_date": DAY})
+        result = self.request(LOOKUP, {"connection_ids": paths["connection_ids"], "start_date": paths["date"]})
+        self.assertEqual((result["start_date"], result["end_date"]), ("13-12-2026", "13-12-2026"))
         services = {s["service_id"]: s for s in result["services"]}
         self.assertEqual(len(services), 9)
         self.assertEqual({s["mode"] for s in services.values()}, {"bus", "train", "flight"})
@@ -126,7 +129,7 @@ class TimetableApiTest(LocalApiTest):
         self.routes("BCN", "Barcelona", status=422)
         self.routes(day="not-a-date", status=422)
         error = self.routes(day="2026-12-12", status=422)
-        self.assertIn("2026-12-14", error["detail"])
+        self.assertIn("14-12-2026", error["detail"])
         body = {"connection_ids": LINKS, "start_date": DAY, "run_id": "invalid"}
         self.request(LOOKUP, {**body, "connection_ids": []}, status=422)
         self.request(LOOKUP, {**body, "connection_ids": ["CIR-MAD", "missing"]}, status=404)
