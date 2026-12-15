@@ -12,7 +12,7 @@ from globe.ollama import OllamaError
 from globe.prompt_agent import read_ranking
 from globe.search_files import write_json
 from tests.test_prompt_agent import decision, writer_reply
-from tests.test_ranking_agent import choose_lowest
+from tests.test_ranking_agent import LEGACY_WEIGHTS, choose_lowest
 from tests.test_request_agent import model_reply
 from tests.test_route_agent import EXAMPLE, PROMPT
 from tests.test_timetable_api import LocalApiTest
@@ -76,7 +76,9 @@ class PromptAnswerTest(LocalApiTest):
         self.writer.assert_not_called()
 
     def test_limit_applies_after_lifting_the_winner_and_keeps_all_saved_journeys(self):
-        ranking = self.save_ranking(restrictions={})
+        # Exercise removal from the middle of the list, as in a pre-adjustment run.
+        with patch("globe.ranking_agent.load_weights", return_value=LEGACY_WEIGHTS):
+            ranking = self.save_ranking(restrictions={})
         bus, best, direct = ranking["ranked_journeys"]
         more = [{**direct, "rank": i, "option_id": f"extra-{i}"} for i in range(4, 17)]
         ranking["ranked_journeys"].extend(more)

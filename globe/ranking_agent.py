@@ -26,15 +26,19 @@ class Weights(BaseModel):
     third: float = Field(gt=0)
     euros_per_point: float = Field(gt=0)
     minutes_per_point: float = Field(gt=0)
+    fare_first_minutes_per_point: float | None = Field(default=None, gt=0)
     transfer_growth: float = Field(ge=0)
 
     def score(self, journey: dict, order: list[str]) -> Fraction:
         """Use exact decimal ratios so a rounding error cannot decide a tie."""
         transfers = len(journey["legs"]) - 1
         extra = max(0, transfers - 2)
+        minutes_per_point = self.minutes_per_point
+        if order[0] == "lowest_fare" and self.fare_first_minutes_per_point is not None:
+            minutes_per_point = self.fare_first_minutes_per_point
         points = {
             "lowest_fare": journey["total_cents"] / (100 * Fraction(str(self.euros_per_point))),
-            "shortest_duration": journey["duration_minutes"] / Fraction(str(self.minutes_per_point)),
+            "shortest_duration": journey["duration_minutes"] / Fraction(str(minutes_per_point)),
             "fewest_transfers": 1 + transfers + Fraction(str(self.transfer_growth)) * extra * (extra + 1) / 2,
         }
         multipliers = (self.first, self.second, self.third)
@@ -182,7 +186,8 @@ def rank_routes(trip: TripRequest, matches: Matches, *, saved: dict | None = Non
         return result
 
     weights = load_weights() if saved is None else Weights.model_validate(saved.get("weights"))
-    result["weights"] = weights.model_dump()
+    # Older saved runs have only minutes_per_point. Keep their original scores and file shape.
+    result["weights"] = weights.model_dump(exclude_none=True)
     # Short local references avoid asking a small model to transcribe long hashes.
     journeys = sorted((j.model_dump() for j in matches.qualifying_journeys), key=lambda j: _values(j, order))
     scores = [weights.score(j, order) for j in journeys]

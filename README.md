@@ -195,7 +195,9 @@ $ranking.ranked_journeys | Format-Table rank, route_id, total_cents, duration_mi
 $ranking.ranked_journeys | Where-Object option_id -EQ $ranking.best_option_id
 ```
 
-The [Ranking Agent](globe/ranking_agent.py) reads `request.json` and `matching_routes.json`. For the cheapest train arriving by 18:00 it considers the €40 journey via Madrid and the €55 direct journey. The €30 bus was rejected and stays unranked. The Madrid option wins with 143 points against 162.85. The Prompt Agent explains that you save €15, travel an hour longer and make one extra transfer.
+The [Ranking Agent](globe/ranking_agent.py) reads `request.json` and `matching_routes.json`. For the cheapest train arriving by 18:00 it considers the €40 journey via Madrid and the €55 direct journey. The €30 bus was rejected and stays unranked. The Madrid option wins with 119.48 points against 145.21. The Prompt Agent explains that you save €15, travel an hour longer and make one extra transfer.
+
+When fare is the top priority, `fare_first_minutes_per_point` reduces the influence of travel time. With all modes allowed, the [€30 direct bus wins by 0.28 points](docs/ranking-agent-plan.md#ciudad-real-to-barcelona). Fastest and fewest-transfer searches keep the usual time weight.
 
 **Change the weights** in [ranking_weights.toml](ranking_weights.toml) and start a fresh trip. No restart is required. The three multipliers follow the traveler's priority order. A lower total score determines the highlighted Best route. The alternatives stay in priority order. See [the scoring examples](docs/ranking-agent-plan.md) for all nine comparisons.
 
@@ -242,6 +244,10 @@ python -m streamlit run streamlit_app.py
 Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. After clarification, the planner lets you download `prompts_request.json` and the structured `request.json`.
 
 Streamlit sends the conversation to FastAPI on this computer. Once the request is complete, the planner calls the same search, ranking and [answer](#prompt-agent-answers) endpoints as the terminal. It keeps excluded journeys and time suggestions separate. Download the original results as `matching_routes.json` and the ranked results as `routes_list.json`.
+
+The [Best route animation](globe/animation) follows the highlighted journey’s legs. For the €40 train journey, the first train stops at Madrid before the second leaves for Barcelona. Each leg gets the same space on the line. The itinerary below shows the actual travel and transfer times. Use **Pause**, **Resume** or **Replay** without repeating the search. With reduced motion enabled, the card opens on the completed trip.
+
+The vehicles are local 3D renders. The browser moves them along a road, railway, flight arc or ferry crossing. Only a selected winner gets an animation. The alternatives, excluded journeys and searches with no winner stay still.
 
 To try the same conversation directly through FastAPI, reuse one conversation ID for both messages. The final response includes the contents of `request.json` in `request`.
 

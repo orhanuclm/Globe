@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 404 320"
+     fill="none" stroke="#101520" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>Globe</title>
+  <style>
+    /* The default pose waves hello. The #thinking fragment selects the other pose. */
+    #thinking { display: none }
+    #thinking:target { display: inline }
+    #thinking:target + #welcome { display: none }
+    @media (prefers-reduced-motion: no-preference) {
+      .wave { transform-origin: 345px 108px; animation: wave 1.65s ease-in-out }
+      .tilt { animation: tilt 4.8s ease-in-out infinite }
+      .arm { transform-origin: 84px 40px; animation: lift .68s cubic-bezier(.22,.75,.22,1) both }
+      .glove { transform-origin: 47px 80px; animation: ponder 3.2s .68s cubic-bezier(.45,0,.35,1) infinite }
+      .dots circle { animation: pulse 2.4s ease-in-out infinite }
+      .dots circle:nth-child(2) { animation-delay: .22s }
+      .dots circle:nth-child(3) { animation-delay: .44s }
+    }
+    @keyframes wave {
+      0%, 100% { transform: rotate(0) }
+      18%, 55% { transform: rotate(-15deg) }
+      37%, 75% { transform: rotate(10deg) }
+    }
+    @keyframes tilt {
+      0%, 100% { transform: rotate(-6deg) }
+      50% { transform: rotate(-11deg) }
+    }
+    @keyframes lift {
+      from { transform: rotate(-32deg) }
+      78% { transform: rotate(2deg) }
+      to { transform: rotate(0) }
+    }
+    @keyframes ponder {
+      0%, 100% { transform: translate(0,0) rotate(0) }
+      29% { transform: translate(-5px,2px) rotate(-8deg) }
+      57% { transform: translate(2px,-3px) rotate(5deg) }
+      76% { transform: translate(0,-1px) rotate(2deg) }
+    }
+    @keyframes pulse {
+      0%, 65%, 100% { opacity: .25; transform: translateY(0) }
+      30% { opacity: 1; transform: translateY(-5px) }
+    }
+  </style>
+  <defs>
+    <clipPath id="rim"><circle r="100"/></clipPath>
+    <g id="earth">
+      <circle r="100" fill="#45baff"/>
+      <g clip-path="url(#rim)">
+        <!-- The Atlantic leaves an open patch of ocean for Globe's expression. -->
+        <g fill="#88df66" stroke-width="3.6">
+          <path d="M-112-87 -49-102 Q-52-88-39-85 L-27-81 Q-18-75-28-69
+            L-51-64 Q-63-60-59-50 L-56-42 Q-51-31-60-28 L-63-27
+            Q-67-26-67-16 L-66-8 -78-2 Q-86 2-80 12 L-69 25 -78 32
+            Q-96 24-105 8Z"/>
+          <path d="M-103 40 Q-91 35-82 31 Q-68 25-61 36 L-56 49
+            Q-55 54-45 55 Q-28 57-35 70 L-49 90 -59 102 -105 93Z"/>
+          <path d="M-14-106 Q-19-95-7-91 L-1-83 Q3-78 9-84 L23-100Z"/>
+          <path d="M58-94 43-82 Q34-74 46-68 L62-62 62-55 56-51
+            Q51-46 56-41 L65-32 81-35 90-22
+            67-19 Q59-19 57-10 L51 7 Q48 17 58 22 L68 25 65 43
+            Q63 54 72 56 L83 53 89 65 116 37 113-78Z"/>
+          <path d="M48 71 Q47 60 58 59 L69 64 79 82 48 94 32 91 Q28 83 36 80Z"/>
+        </g>
+        <path d="M-101-17 A98 98 0 0 0 80 37 Q103 9 99-26 L116 108H-111Z"
+              fill="#1453a6" opacity=".22" stroke="none"/>
+        <path d="M-77-43 Q-65-66-43-77" stroke="white" opacity=".65" stroke-width="6"/>
+      </g>
+      <circle r="100" stroke-width="7"/>
+    </g>
+    <g id="shades">
+      <path d="M-93-21 -69-14 M70-14 93-21 M-9-11 Q0-18 9-11" stroke-width="9"/>
+      <g fill="#101520" stroke-width="4">
+        <path d="M-78-25 Q-52-32-12-26 Q-4-25-6-15 L-11 0 Q-16 17-44 17
+          Q-67 17-72-1 L-76-15 -81-18Z"/>
+        <path d="M78-25 Q52-32 12-26 Q4-25 6-15 L11 0 Q16 17 44 17
+          Q67 17 72-1 L76-15 81-18Z"/>
+      </g>
+      <g stroke="none" fill="#f3ffff">
+        <path d="M-62-5 -48-21H-38L-58 2Z M17-5 31-21H41L21 2Z"/>
+        <path d="M-51 5 -29-20H-24L-46 6Z M28 5 50-20H55L33 6Z" fill="#83d7fb"/>
+      </g>
+    </g>
+    <g id="sneaker">
+      <path fill="white" d="M-12-16H11V4H-12Z"/>
+      <path stroke="#e63946" stroke-width="3" d="M-8-10H7"/>
+      <path fill="#fa414a" d="M-15-1 Q-12-7-6-3 Q3 2 11-3 Q16-6 22 1
+        L31 8 Q57 7 59 26 L58 32H-17 Q-22 15-15-1Z"/>
+      <path fill="white" stroke-width="4" d="M26 27Q25 13 40 9Q56 9 59 26Z"/>
+      <path stroke="white" stroke-width="4" d="M12 6 6 12 M21 11 15 17"/>
+      <path fill="#fffdf3" d="M-19 24Q7 27 57 23Q63 23 62 30Q62 37 56 37H-15Q-22 37-19 24Z"/>
+    </g>
+    <path id="spark" fill="#ffcc3e" stroke-width="3.6"
+          d="M0-17Q2-3 13 0Q2 3 0 17Q-2 3-13 0Q-2-3 0-17Z"/>
+  </defs>
+
+  <g id="thinking">
+    <g class="dots" fill="#101520" stroke="none">
+      <circle cx="320" cy="81" r="6"/>
+      <circle cx="342" cy="60" r="8"/>
+      <circle cx="370" cy="39" r="10"/>
+    </g>
+    <g transform="translate(189 143) scale(1.25)">
+      <g class="tilt">
+        <use href="#earth"/>
+        <g transform="translate(-2 -3)">
+          <path d="M-43-42 Q-33-55-18-48 M21-43Q34-35 46-44"/>
+          <use href="#shades"/>
+          <path d="M-30 38 Q-19 28-2 32" stroke-width="6"/>
+        </g>
+      </g>
+      <!-- Shoulder, elbow and glove move as one when the hand first rises. -->
+      <g class="arm">
+        <path d="M89 40C127 81 95 120 46 86" stroke-width="16"/>
+        <g class="glove" fill="white">
+          <path d="M39 98 Q40 77 63 67 Q74 65 75 76 Q60 87 56 103 Q43 110 39 98Z"/>
+          <path d="M45 98 Q32 103 16 97 L-18 90 Q-32 88-38 77 L-44 65
+            C-49 51-34 46-26 56 L-17 68 -5 68 Q-12 57 0 49 L35 27
+            C47 18 58 34 47 42 L28 54 Q37 48 44 56 Q47 52 54 56
+            Q63 60 61 74 Q58 86 45 98Z"/>
+          <path fill="none" stroke-width="4" d="M28 54 15 65 Q10 73 21 77 L28 77
+            M44 56 31 69 Q24 77 36 82 L43 81 M-17 68 Q-3 70 0 80"/>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="welcome">
+    <ellipse cx="198" cy="300" rx="122" ry="10" stroke="none" fill="#1d3557" opacity=".13"/>
+    <use href="#spark" transform="translate(56 84)"/>
+    <use href="#spark" transform="translate(87 57) scale(.58)"/>
+    <use href="#spark" transform="translate(328 211) scale(.8)"/>
+    <!-- A wide stance, two curved arms and a pair of bright travel shoes. -->
+    <path stroke-width="17" d="M166 203Q165 232 147 260 M228 203Q232 235 248 260
+      M112 139C62 127 43 159 73 184 M286 149Q340 158 345 106"/>
+    <use href="#sneaker" transform="translate(148 262) scale(-1 1)"/>
+    <use href="#sneaker" transform="translate(247 262) rotate(-2)"/>
+    <g transform="translate(197 130) rotate(-6)">
+      <use href="#earth"/>
+      <path d="M-46-41Q-34-50-22-44 M22-44Q34-50 46-41" stroke-width="5"/>
+      <use href="#shades"/>
+      <g stroke="none" fill="#ff8872">
+        <ellipse cx="-51" cy="28" rx="10" ry="5.5"/>
+        <ellipse cx="51" cy="28" rx="10" ry="5.5"/>
+      </g>
+      <path fill="#101520" d="M-32 32 Q1 42 34 26 C28 66-17 80-32 32Z"/>
+      <path fill="white" stroke="none" d="M-27 36Q4 44 29 31Q25 44 2 46Q-18 48-27 36Z"/>
+      <path fill="#ff6262" stroke="none" d="M-10 56 Q-4 47 14 51 Q5 62-10 56Z"/>
+      <path d="M-36 35Q-36 30-30 29 M30 24Q36 22 38 29" stroke-width="4"/>
+    </g>
+    <g fill="white">
+      <path d="M59 186Q66 165 84 164Q91 167 91 175L73 195Q61 196 59 186Z"/>
+      <path d="M71 184Q74 169 89 168L102 165C116 161 120 176 108 181
+        Q121 185 116 195L109 205Q99 215 86 207Q68 199 71 184Z"/>
+      <path d="M108 181Q96 181 94 189 M107 194 102 201" stroke-width="4"/>
+      <g class="wave">
+        <path d="M333 95Q316 90 309 72L303 61C298 50 310 44 318 53L325 60
+          L318 36C315 24 330 20 334 32L341 53 341 25C341 12 357 12 358 25L358 54
+          L367 34C373 23 386 30 382 42L373 74Q370 91 355 98Z"/>
+        <path d="M325 60Q344 59 346 76" stroke-width="4"/>
+        <path d="M324 94Q327 87 333 89L362 94Q370 98 365 106Q362 111 355 109L329 105Q321 103 324 94Z"/>
+        <path d="M303 34Q297 39 296 44 M293 21Q284 28 282 38" stroke-width="4.5" fill="none"/>
+      </g>
+    </g>
+  </g>
+</svg>

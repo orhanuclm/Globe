@@ -23,6 +23,10 @@ from tests.test_route_agent import EXAMPLE
 from tests.test_timetable_api import LocalApiTest
 
 
+LEGACY_WEIGHTS = Weights(first=4.5, second=2.1, third=1.3, euros_per_point=2, minutes_per_point=10,
+                         transfer_growth=0.1)
+
+
 def answer(refs, winner):
     return {"message": {"content": json.dumps({"ordered_option_ids": refs, "best_option_id": winner})}}
 
@@ -35,8 +39,7 @@ def choose_lowest(endpoint, payload):
 class ScoringTest(unittest.TestCase):
     def setUp(self):
         # Pin the examples so editing the user's TOML later won't change the expected math.
-        self.weights = Weights(first=4.5, second=2.1, third=1.3, euros_per_point=2, minutes_per_point=10,
-                               transfer_growth=0.1)
+        self.weights = Weights(**LEGACY_WEIGHTS.model_dump(exclude_none=True), fare_first_minutes_per_point=18.75)
         self.enterContext(patch("globe.ranking_agent.load_weights", return_value=self.weights))
         self.model = self.enterContext(patch("globe.ranking_agent.post_json", side_effect=choose_lowest))
 
@@ -46,7 +49,7 @@ class ScoringTest(unittest.TestCase):
             run_id=trip.run_id, currency="EUR", diagnostics=[], message="", rejected_journeys=[],
             qualifying_journeys=[
                 {"option_id": chr(65 + i), "route_id": "shared", "duration_minutes": minutes,
-                 "total_cents": euros * 100, "legs": [{}] * (changes + 1)}
+                 "total_cents": round(euros * 100), "legs": [{}] * (changes + 1)}
                 for i, (euros, minutes, changes) in enumerate(rows)
             ],
         )
@@ -57,9 +60,9 @@ class ScoringTest(unittest.TestCase):
             ("fewest_transfers", [(40, 180, 0), (40, 160, 1), (40, 150, 2)], [68.3, 68.6, 71], "A", "ABC"),
             ("fewest_transfers", [(40, 180, 0), (34, 180, 1), (29, 180, 2)], [68.3, 68.9, 70.15], "A", "ABC"),
             ("fewest_transfers", [(40, 200, 2), (40, 183, 3), (40, 166, 4)], [81.5, 82.88, 84.71], "A", "ABC"),
-            ("lowest_fare", [(40, 180, 5), (41, 180, 3), (43, 180, 0)], [136.38, 135.38, 135.85], "B", "ABC"),
-            ("lowest_fare", [(40, 180, 1), (43, 180, 0)], [130.4, 135.85], "A", "AB"),
-            ("lowest_fare", [(40, 240, 1), (48, 180, 0), (55, 175, 0)], [143, 147.1, 161.8], "A", "ABC"),
+            ("lowest_fare", [(40, 180, 5), (41, 180, 3), (43, 180, 0)], [118.74, 117.74, 118.21], "B", "ABC"),
+            ("lowest_fare", [(40, 180, 1), (43, 180, 0)], [112.76, 118.21], "A", "AB"),
+            ("lowest_fare", [(40, 240, 1), (48, 180, 0), (55, 175, 0)], [119.48, 129.46, 144.65], "A", "ABC"),
             ("shortest_duration", [(40, 180, 4), (40, 185, 2), (40, 199, 1)], [118.13, 115.55, 119.75], "B", "ABC"),
             ("shortest_duration", [(40, 180, 5), (43, 179, 3)], [120.86, 117.11], "B", "BA"),
             ("shortest_duration", [(49, 150, 0), (40, 165, 0)], [101.45, 102.35], "A", "AB"),
@@ -81,10 +84,20 @@ class ScoringTest(unittest.TestCase):
         for preferences, expected in [([], "BCA"), (["shortest_duration", "lowest_fare"], "ABC")]:
             result = self.rank(preferences, rows)
             self.assertEqual("".join(j["option_id"] for j in result["ranked_journeys"]), expected)
-        # 75 minutes saved at 0.21 points each exactly offsets €7 more at 2.25 points per euro.
-        result = self.rank(["lowest_fare"], [(40, 180, 0), (47, 105, 0)])
+        # 225 minutes saved at 0.112 points each exactly offsets €11.20 more at 2.25 points per euro.
+        result = self.rank(["lowest_fare"], [(40, 330, 0), (51.20, 105, 0)])
         self.assertEqual(result["ranked_journeys"][0]["score"], result["ranked_journeys"][1]["score"])
         self.assertEqual(result["best_option_id"], "A")
+
+    def test_only_fare_first_changes_the_time_cost(self):
+        journey = {"total_cents": 3000, "duration_minutes": 450, "legs": [{}]}
+        for preferences in ([], ["shortest_duration", "lowest_fare"], ["fewest_transfers", "lowest_fare"]):
+            order = priority_order(preferences)
+            self.assertEqual(self.weights.score(journey, order), LEGACY_WEIGHTS.score(journey, order))
+        order = priority_order(["lowest_fare", "fewest_transfers"])
+        self.assertEqual(self.weights.score(journey, order), Fraction("100.8"))
+        # A three-minute increase can still tip this close comparison toward the train.
+        self.assertEqual(self.rank(["lowest_fare"], [(30, 453, 0), (40, 240, 1)])["best_option_id"], "B")
 
     def test_two_option_trade_off_and_no_cap(self):
         result = self.rank(["lowest_fare"], [(40, 180, 5), (43, 180, 0)])
@@ -122,6 +135,26 @@ class RankingApiTest(LocalApiTest):
     def ranks(self, run):
         with closing(connect(self.path)) as db:
             return dict(db.execute("SELECT option_id, rank FROM journey_results WHERE run_id=?", (run.name,)))
+
+    def test_cheapest_bus_narrowly_wins_and_old_run_keeps_the_train(self):
+        old_run = self.search(restrictions={}, time_constraints=[])
+        with patch("globe.ranking_agent.load_weights", return_value=LEGACY_WEIGHTS):
+            old = self.rank(old_run)
+        self.assertNotIn("fare_first_minutes_per_point", old["weights"])
+        self.assertEqual(old["best_option_id"], old["ranked_journeys"][3]["option_id"])
+        run = self.search(restrictions={}, time_constraints=[])
+        result = self.rank(run)
+        journeys = result["ranked_journeys"]
+        self.assertEqual(len(journeys), 9)
+        self.assertEqual([j["option_id"] for j in journeys], [j["option_id"] for j in old["ranked_journeys"]])
+        bus, via = journeys[0], journeys[3]
+        self.assertEqual((bus["total_cents"], bus["duration_minutes"], bus["transfer_count"]), (3000, 450, 0))
+        self.assertEqual((via["total_cents"], via["duration_minutes"], via["transfer_count"]), (4000, 240, 1))
+        self.assertEqual((bus["score"], via["score"]), (119.20, 119.48))
+        self.assertEqual(result["best_option_id"], bus["option_id"])
+        self.assertEqual(self.rank(old_run), old)
+        self.assertEqual(self.rank(run), result)
+        self.assertEqual(self.model.call_count, 2)
 
     def test_course_handoff_and_repriced_search(self):
         run = self.search()
@@ -258,7 +291,9 @@ class RankingApiTest(LocalApiTest):
             restrictions={"allowed_modes": [], "excluded_modes": [], "required_modes": [], "via": []},
         )
         self.model.side_effect = OllamaError("Model stopped")
-        with (patch.dict(os.environ, GLOBE_API_PORT=str(self.port)),
+        # Preserve coverage of a winner outside rank one with the original time weight.
+        with (patch("globe.ranking_agent.load_weights", return_value=LEGACY_WEIGHTS),
+              patch.dict(os.environ, GLOBE_API_PORT=str(self.port)),
               patch("globe.prompt_agent.classify_prompt", return_value=GreetingResult(
                   Intent.ROUTING_REQUEST, prompt_for_agent=message)),
               patch("globe.prompt_agent.post_json", return_value=decision()),
@@ -268,6 +303,7 @@ class RankingApiTest(LocalApiTest):
             app.chat_input[0].set_value(message).run()
             self.assertFalse(app.exception)
             self.assertIn("Model stopped", app.warning[0].value)
+            self.assertFalse(app.get("bidi_component"))
             run = app.session_state["history"][-1]["run_id"]
             self.model.side_effect = choose_lowest
             app.button(key=f"retry-{run}").click().run()
@@ -276,6 +312,11 @@ class RankingApiTest(LocalApiTest):
             self.assertEqual(result["run_id"], run)
             self.assertEqual(result["best_option_id"], result["ranked_journeys"][1]["option_id"])
             self.assertEqual([j["total_cents"] for j in result["ranked_journeys"]], [3000, 4000, 5500])
+            animation, = app.get("bidi_component")
+            scene = json.loads(animation.proto.json)
+            self.assertEqual(scene["cities"], ["Ciudad Real", "Madrid", "Barcelona"])
+            self.assertEqual(scene["modes"], ["train", "train"])
+            self.assertEqual(set(scene["images"]), {"train", "cloud"})
             text = " ".join(line.value for line in app.get("html"))
             self.assertEqual(text.count("€40.00"), 1)
             self.assertLess(text.index("€40.00"), text.index("€30.00"))

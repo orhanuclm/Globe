@@ -12,10 +12,24 @@ Edit [ranking_weights.toml](../ranking_weights.toml) at the project root and sta
 | `second` | 2.1 | Multiplier for the second priority |
 | `third` | 1.3 | Multiplier for the third priority |
 | `euros_per_point` | 2 | Each additional €2 costs one base point |
-| `minutes_per_point` | 10 | Each additional 10 minutes costs one base point |
+| `minutes_per_point` | 10 | Minutes per base point when time or transfers come first |
+| `fare_first_minutes_per_point` | 18.75 | Minutes per base point when fare comes first |
 | `transfer_growth` | 0.1 | How much more each change costs after the second |
 
 Larger multipliers give a priority more influence. Larger units give fare or duration less influence. Keep multipliers and units positive. Use zero or more for growth. Choose the installed Ollama model separately under `ranking_agent` in [models.toml](../models.toml).
+
+## Ciudad Real to Barcelona
+
+For “Find the cheapest route from Ciudad Real to Barcelona tomorrow,” each 10 minutes of travel adds `2.1 × 10 / 18.75 = 1.12` points. Two of the nine qualifying journeys on 16 December 2026 are particularly close.
+
+| Journey | Fare points | Time points | Transfer points | Total |
+| --- | ---: | ---: | ---: | ---: |
+| €30 direct bus, 10:00–17:30 | 67.50 | 50.40 | 1.30 | **119.20** |
+| €40 trains via Madrid, 14:00–18:00 | 90.00 | 26.88 | 2.60 | 119.48 |
+
+The bus saves €10 and avoids a transfer, worth 23.80 points together. The train saves 210 minutes, worth 23.52 points. The bus wins by **0.28 points**. The fare-sorted list keeps all nine journeys in the same order. The Prompt Agent highlights the bus and displays the remaining eight once each.
+
+Older runs without the fare-first setting keep their saved `minutes_per_point` for every preference. With the original 10 minutes per point the train won 143.00 to 163.30.
 
 ## Walk through the €3 example
 
@@ -23,9 +37,9 @@ The traveler wants the cheapest route. The [Request Agent](request-json.md) save
 
 | Option | Fare | Minutes | Transfers | Priority rank | Weighted points |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| A | €40 | 180 | 5 | 1 | 136.38 |
-| B | €41 | 180 | 3 | 2 | **135.38** |
-| C | €43 | 180 | 0 | 3 | 135.85 |
+| A | €40 | 180 | 5 | 1 | 118.74 |
+| B | €41 | 180 | 3 | 2 | **117.74** |
+| C | €43 | 180 | 0 | 3 | 118.21 |
 
 1. **Order the alternatives.** Sort by fare, then time, then transfers. A has the lowest fare and keeps rank 1.
 2. **Choose the recommendation.** B costs €1 more than A but saves two changes. B has the lowest score. In a search with only A and C, the direct option C would win.
@@ -49,7 +63,7 @@ Read the traveler's priorities in order, then append any unused defaults in thei
 For each qualifying journey, calculate three base values.
 
 - **Fare** is the total cents divided by 100 and then by `euros_per_point`.
-- **Time** is the elapsed `duration_minutes` divided by `minutes_per_point`. Scheduled waits are already included.
+- **Time** is the elapsed `duration_minutes` divided by `fare_first_minutes_per_point` when fare comes first, and by `minutes_per_point` otherwise. Scheduled waits are already included.
 - **Transfers** equal the number of legs minus one. The base weight starts at 1 for a direct journey. The first two changes each add 1. The next steps add 1.1, 1.2, 1.3 and so on at the selected growth rate. This measures inconvenience, without changing fares or predicting delays.
 
 | Transfers | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
@@ -61,7 +75,7 @@ For any transfer count `n`, let `k = max(0, n − 2)`. The weight is `1 + n + tr
 
 **Score = 4.5 × first base value + 2.1 × second base value + 1.3 × third base value.** The lowest total wins. Python compares exact fractions and uses the better priority rank on an exact score tie. Every qualifying journey competes. There is no separate cap on price, time or changes.
 
-For B in the example, `4.5 × 20.5 + 2.1 × 18 + 1.3 × 4.1 = 135.38`. With only “fewest transfers” specified, the same multipliers would apply to transfers, time and fare respectively. At equal fares the first extra change must save more than 21.43 minutes to win, or 22 whole minutes. With equal durations it must save at least €6.93.
+For B in the example, `4.5 × 20.5 + 2.1 × 9.6 + 1.3 × 4.1 = 117.74`. With only “fewest transfers” specified, the same multipliers would apply to transfers, time and fare respectively. At equal fares the first extra change must save more than 21.43 minutes to win, or 22 whole minutes. With equal durations it must save at least €6.93.
 
 ## All nine calibration examples
 
@@ -72,9 +86,9 @@ In the table, each journey is shown as **euros / minutes / transfers**. Scores u
 | Transfers | 40 / 180 / 0 | 40 / 160 / 1 | 40 / 150 / 2 | 68.30, 68.60, 71.00 | A |
 | Transfers | 40 / 180 / 0 | 34 / 180 / 1 | 29 / 180 / 2 | 68.30, 68.90, 70.15 | A |
 | Transfers | 40 / 200 / 2 | 40 / 183 / 3 | 40 / 166 / 4 | 81.50, 82.88, 84.71 | A |
-| Fare | 40 / 180 / 5 | 41 / 180 / 3 | 43 / 180 / 0 | 136.38, 135.38, 135.85 | B |
-| Fare | 40 / 180 / 1 | 43 / 180 / 0 | — | 130.40, 135.85 | A |
-| Fare | 40 / 240 / 1 | 48 / 180 / 0 | 55 / 175 / 0 | 143.00, 147.10, 161.80 | A |
+| Fare | 40 / 180 / 5 | 41 / 180 / 3 | 43 / 180 / 0 | 118.74, 117.74, 118.21 | B |
+| Fare | 40 / 180 / 1 | 43 / 180 / 0 | — | 112.76, 118.21 | A |
+| Fare | 40 / 240 / 1 | 48 / 180 / 0 | 55 / 175 / 0 | 119.48, 129.46, 144.65 | A |
 | Time | 40 / 180 / 4 | 40 / 185 / 2 | 40 / 199 / 1 | 118.13, 115.55, 119.75 | B |
 | Time | 40 / 180 / 5 | 43 / 179 / 3 | — | 120.86, 117.11 | B |
 | Time | 49 / 150 / 0 | 40 / 165 / 0 | — | 101.45, 102.35 | A |

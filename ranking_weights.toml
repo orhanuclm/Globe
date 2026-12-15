@@ -9,6 +9,10 @@ third = 1.3
 euros_per_point = 2.0
 minutes_per_point = 10
 
+# Only when fare comes first, give time less influence. With time second,
+# each 10 minutes adds 1.12 points (2.1 × 10 / 18.75).
+fare_first_minutes_per_point = 18.75
+
 # Direct = 1. The first two changes each add 1. After that each step grows by this amount.
 # At 0.1, the next steps add 1.1, 1.2, 1.3 and so on. Use 0 for equal steps.
 transfer_growth = 0.1

@@ -2,7 +2,9 @@
 
 import json
 import os
-from contextlib import closing
+from base64 import b64encode
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from html import escape
 from http.client import HTTPConnection, HTTPException
@@ -11,12 +13,15 @@ from uuid import uuid4
 
 import streamlit as st
 
+from globe.animation import show_animation
 from globe.dates import CLOCK_FORMAT, format_date
 from globe.prompt_answers import route_fields
 
 
 API_PORT = int(os.environ.get("GLOBE_API_PORT", "8000"))
 STYLE = Path(__file__).parent / "globe" / "planner.css"
+MASCOT = "data:image/svg+xml;base64," + b64encode(STYLE.with_name("mascot.svg").read_bytes()).decode("ascii")
+GREETINGS = ("What’s the destination?", "Where are we headed?", "Where to next?")
 
 EXAMPLES = {
     "Train to Barcelona": "Find me the cheapest train to Barcelona tomorrow.",
@@ -61,6 +66,7 @@ def start_new_trip() -> None:
     st.session_state.history = []
     st.session_state.failed = None
     st.session_state.trip_input = ""
+    st.session_state.greeting = (st.session_state.get("greeting", 0) + 1) % len(GREETINGS)
     try:
         api_request("DELETE", f"/api/conversations/{previous}", timeout=2)
     except PlannerError:
@@ -76,6 +82,44 @@ def queue_message() -> None:
     message = st.session_state.trip_input
     if message.strip():
         st.session_state.pending_message = message
+
+
+def queue_retry(run_id: str) -> None:
+    # Render the mascot in the conversation before starting the blocking API call.
+    st.session_state.pending_retry = run_id
+
+
+def show_welcome() -> None:
+    greeting = GREETINGS[st.session_state.get("greeting", 0)]
+    st.html(f"""
+        <div class="welcome">
+          <img src="{MASCOT}" alt="Globe, a smiling Earth in sunglasses, waves hello">
+          <h2>{greeting}</h2>
+          <p>Hi, I’m Globe! Tell me where you’re starting from and when you’d like to travel.</p>
+        </div>
+    """)
+
+
+@contextmanager
+def thinking() -> Iterator[Callable[[str], None]]:
+    """Keep the same animated image on screen as the work changes hands."""
+    panel = st.empty()
+    with panel.container(gap=None):
+        st.html(f"""
+            <div class="globe-thinking">
+              <img src="{MASCOT}#thinking" alt="">
+              <strong>Globe is thinking…</strong>
+            </div>
+        """)
+        status = st.empty()
+
+    def update(message: str) -> None:
+        status.html(f'<p class="globe-progress" role="status">{escape(message)}</p>')
+
+    try:
+        yield update
+    finally:
+        panel.empty()
 
 
 def show_trip(trip: dict, request: dict | None, run_id: str | None) -> None:
@@ -161,7 +205,6 @@ def journey_html(journey: dict, recommendation: str | None = None) -> str:
     if recommendation:
         return f"""
             <section class="journey best-route" aria-label="Best route">
-              <h3><span aria-hidden="true">✦</span> Best route</h3>
               {overview}
               <p>{escape(recommendation)}</p>
               {itinerary}
@@ -171,7 +214,10 @@ def journey_html(journey: dict, recommendation: str | None = None) -> str:
 
 
 def show_answer(answer: dict) -> None:
-    st.html(journey_html(answer["best_route"], answer["reply"]))
+    best = answer["best_route"]
+    with st.container(key=f"winner-{answer['run_id']}", gap=None):
+        show_animation(best, answer["run_id"])
+        st.html(journey_html(best, answer["reply"]))
     alternatives = answer["alternatives"]
     if alternatives:
         names = {"shortest_duration": "Travel time", "lowest_fare": "Fare", "fewest_transfers": "Transfers"}
@@ -236,8 +282,9 @@ def show_routes(result: dict, ranking: dict | None, answer: dict | None) -> None
         )
 
 
-def request_answer(turn: dict) -> None:
+def request_answer(turn: dict, update: Callable[[str], None]) -> None:
     """Retry the explanation without repeating the search or the ranking."""
+    update("Writing your answer")
     try:
         answer = api_request("GET", f"/api/runs/{turn['run_id']}/answer")
         if any(answer.get(key) != value for key, value in route_fields(turn["ranking"]).items()):
@@ -248,26 +295,29 @@ def request_answer(turn: dict) -> None:
         turn["answer_error"] = str(error)
 
 
-def request_ranking(turn: dict) -> None:
+def request_ranking(turn: dict, update: Callable[[str], None]) -> None:
+    update("Comparing your options")
     try:
         turn["ranking"] = api_request("POST", f"/api/runs/{turn['run_id']}/rank")
         turn.pop("ranking_error", None)
     except PlannerError as error:
         turn["ranking_error"] = str(error)
     else:
-        request_answer(turn)
+        request_answer(turn, update)
 
 
-def show_turn(turn: dict) -> None:
+def show_turn(turn: dict, *, busy: bool) -> None:
     with st.chat_message(turn["role"]):
         if turn.get("text"):
             st.html(f'<p class="message-copy">{escape(turn["text"])}</p>')
         if turn.get("ranking_error"):
             st.warning("Ranking unavailable. " + turn["ranking_error"])
-            st.button("Retry ranking", key=f"retry-{turn['run_id']}", on_click=request_ranking, args=(turn,))
+            st.button("Retry ranking", key=f"retry-{turn['run_id']}", disabled=busy,
+                      on_click=queue_retry, args=(turn["run_id"],))
         if turn.get("answer_error"):
             st.warning("Model commentary unavailable. Showing the saved ranking. " + turn["answer_error"])
-            st.button("Retry answer", key=f"answer-{turn['run_id']}", on_click=request_answer, args=(turn,))
+            st.button("Retry answer", key=f"answer-{turn['run_id']}", disabled=busy,
+                      on_click=queue_retry, args=(turn["run_id"],))
         if turn.get("routes"):
             show_routes(turn["routes"], turn.get("ranking"), turn.get("answer"))
         if turn.get("search_error"):
@@ -288,6 +338,9 @@ def main() -> None:
     if "retry_draft" in state:
         state.trip_input = state.pop("retry_draft")
     message = state.pop("pending_message", None)
+    retry_id = state.pop("pending_retry", None)
+    retry_job = None
+    busy = message is not None or retry_id is not None
     if message and (not state.failed or state.failed["message"] != message):
         state.history.append({"role": "user", "text": message})
 
@@ -303,13 +356,13 @@ def main() -> None:
         with shortcuts, st.container(key="shortcuts"):
             st.button(
                 "＋ New trip", type="primary", width="stretch",
-                disabled=message is not None, on_click=start_new_trip,
+                disabled=busy, on_click=start_new_trip,
             )
             st.html('<h2 class="examples-label">Try a trip</h2>')
             with st.container(key="examples"):
                 for label, prompt in EXAMPLES.items():
                     st.button(
-                        label, width="stretch", disabled=message is not None,
+                        label, width="stretch", disabled=busy,
                         on_click=fill_example, args=(prompt,),
                     )
 
@@ -327,26 +380,31 @@ def main() -> None:
             timeline = st.container(key="timeline", height="content" if has_results else 440, border=False)
             with timeline:
                 if not state.history:
-                    st.html("""
-                        <div class="welcome">
-                          <div class="compass" aria-hidden="true">
-                            <span class="compass-dial"><span class="compass-needle"></span></span>
-                          </div>
-                          <h2>Where to?</h2>
-                          <p>Tell Globe where you’d like to go, when you’re traveling, and what matters to you.</p>
-                        </div>
-                    """)
+                    show_welcome()
                 for turn in state.history:
-                    show_turn(turn)
+                    if retry_id and turn.get("run_id") == retry_id:
+                        # Keep Globe by the retry button, above any saved journeys.
+                        retry_job = turn, st.container()
+                    show_turn(turn, busy=busy)
                 if state.failed and not message:
                     st.error(state.failed["error"])
             st.chat_input(
                 "Describe your trip…", key="trip_input", max_chars=4000,
-                disabled=message is not None, on_submit=queue_message,
+                disabled=busy, on_submit=queue_message,
             )
 
+    if retry_job:
+        turn, panel = retry_job
+        with panel, thinking() as update:
+            if turn.get("ranking_error"):
+                request_ranking(turn, update)
+            else:
+                request_answer(turn, update)
+        st.rerun()
+
     if message:
-        with timeline, st.spinner("Reading your request…"):
+        with timeline, thinking() as update:
+            update("Reading your message")
             try:
                 result = api_request(
                     "POST", "/api/chat",
@@ -362,13 +420,13 @@ def main() -> None:
                     "run_id": result.get("run_id"), "request": result.get("request"),
                 }
                 if turn["request"] and turn["run_id"]:
+                    update("Checking departures and connections")
                     try:
                         turn["routes"] = api_request("POST", f"/api/runs/{turn['run_id']}/search")
                     except PlannerError as error:
                         turn["search_error"] = str(error)
                     else:
-                        with timeline, st.spinner("Ranking journeys and writing your answer…"):
-                            request_ranking(turn)
+                        request_ranking(turn, update)
                 state.history.append(turn)
         st.rerun()
 
