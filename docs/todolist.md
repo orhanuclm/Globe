@@ -1,3 +1,18 @@
+**Business Integration**
+
+-Create Architecture of Selected Graph, Chart, Table Models
+
+**Prompt Agent: Answer**
+
+DONE    -Implement Best Route Animation
+-Fix the Model commentary unavailable Error
+
+**Ranking Agent**
+DONE    -Create Weight-based Architecture
+DONE    -Adjust the Weights to Get the Optimal Ranking for Best Route
+DONE    -Fix the Weights Parameters
+
+
 **Route Agent**
 
 DONE    -Create Route Agent Mock Database with SQL
