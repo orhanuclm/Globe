@@ -1,0 +1,14 @@
+# Edit these numbers and start a new search. Saved runs keep their original settings.
+# These multipliers follow the traveler's priority order. Lower scores win.
+# For "fastest" the order is time, transfers, fare. For "cheapest" it is fare, time, transfers.
+first = 4.5
+second = 2.1
+third = 1.3
+
+# Bigger units give that measure less influence on the recommendation.
+euros_per_point = 2.0
+minutes_per_point = 10
+
+# Direct = 1. The first two changes each add 1. After that each step grows by this amount.
+# At 0.1, the next steps add 1.1, 1.2, 1.3 and so on. Use 0 for equal steps.
+transfer_growth = 0.1

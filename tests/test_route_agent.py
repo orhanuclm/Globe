@@ -11,6 +11,7 @@ from globe.database import connect
 from globe.greeting import GreetingResult, Intent
 from globe.route_agent import read_request
 from globe.search_files import write_json
+from tests.test_prompt_agent import writer_reply
 from tests.test_request_agent import model_reply
 from tests.test_timetable_api import DAY, LocalApiTest
 
@@ -234,7 +235,7 @@ class RouteAgentTest(LocalApiTest):
                 path.write_bytes(example.read_bytes())
                 self.assertEqual(read_request(path).run_id, folder.name)
 
-    def test_streamlit_and_terminal_share_the_same_unranked_result(self):
+    def test_streamlit_and_terminal_share_the_same_routes_and_ranking(self):
         from streamlit.testing.v1 import AppTest
 
         reference = self.search()
@@ -245,7 +246,11 @@ class RouteAgentTest(LocalApiTest):
         with (patch.dict(os.environ, GLOBE_API_PORT=str(self.port)),
               patch("globe.prompt_agent.classify_prompt", return_value=greeting) as classify,
               patch("globe.prompt_agent.post_json", return_value=decision),
-              patch("globe.request_agent.post_json", return_value=model_reply(travel_date=DAY)) as extract):
+              patch("globe.prompt_answers.post_json", side_effect=writer_reply) as writer,
+              patch("globe.request_agent.post_json", return_value=model_reply(travel_date=DAY)) as extract,
+              patch("globe.ranking_agent.post_json", return_value={"message": {"content": json.dumps({
+                  "ordered_option_ids": [1, 2], "best_option_id": 1,
+              })}}) as rank):
             app = AppTest.from_file(str(Path(__file__).parents[1] / "streamlit_app.py"), default_timeout=15).run()
             app.chat_input[0].set_value(PROMPT).run()
             self.assertFalse(list(app.exception))
@@ -253,8 +258,17 @@ class RouteAgentTest(LocalApiTest):
             shown = app.session_state["history"][-1]["routes"]
             self.assertEqual(shown["qualifying_journeys"], reference["qualifying_journeys"])
             self.assertEqual(shown["rejected_journeys"], reference["rejected_journeys"])
-            displayed = " ".join(line.value for line in app.text)
-            for value in ["€55.00", "€40.00", "Madrid Atocha", "13-12-2026 15:30", "13-12-2026 18:00"]:
+            ranking = app.session_state["history"][-1]["ranking"]
+            self.assertEqual(ranking["best_option_id"], reference["qualifying_journeys"][1]["option_id"])
+            self.assertEqual(ranking, self.request(f"/api/runs/{shown['run_id']}/rank", {}))
+            self.assertEqual(rank.call_count, 1)
+            displayed = " ".join(line.value for line in app.get("html"))
+            self.assertLess(displayed.index('class="journey best-route"'), displayed.index('class="alternatives"'))
+            self.assertLess(displayed.index('class="alternatives"'), displayed.index('class="route-advice"'))
+            self.assertLess(displayed.index("€40.00"), displayed.index("€55.00"))
+            self.assertEqual(displayed.count("€40.00"), 1)
+            self.assertIn("€15.00 less", displayed)
+            for value in ["€55.00", "€40.00", "Madrid Atocha", "13-12-2026", "15:30", "18:00", "30 min to change"]:
                 self.assertIn(value, displayed)
 
             prompt = PROMPT.replace("by 18:00", "at 17:50")
@@ -267,4 +281,6 @@ class RouteAgentTest(LocalApiTest):
             second = app.session_state["history"][-1]["routes"]
             self.assertFalse(second["qualifying_journeys"])
             self.assertEqual(second["suggestion"]["journey"]["route_id"], "CIR-MAD-BCN")
-            self.assertTrue(any("closest same-day arrival is at 18:00" in line.value for line in app.text))
+            self.assertTrue(any("closest same-day arrival is at 18:00" in el.value for el in app.get("html")))
+            self.assertEqual(writer.call_count, 1)
+            self.assertEqual(rank.call_count, 1)

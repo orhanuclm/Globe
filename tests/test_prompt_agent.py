@@ -21,6 +21,15 @@ def decision(*missing_fields: str, unusable: bool = False) -> dict:
     })}}
 
 
+def writer_reply(endpoint, payload):
+    """Simulate a writer using just the verified phrases for this particular run."""
+    data = json.loads(payload["messages"][-1]["content"])
+    return {"message": {"content": json.dumps({
+        "explanation": data["opening"] + " " + " and ".join(data["explanation"]) + ".",
+        "advice": "For your trip, " + data["advice"][0] + ".",
+    })}}
+
+
 class PromptAgentTest(unittest.TestCase):
     def setUp(self) -> None:
         self.runs = Path(self.enterContext(TemporaryDirectory())) / "runs"

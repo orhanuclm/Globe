@@ -53,7 +53,11 @@ class TripRequest(RequestFields):
     travel_date: GlobeDate
     time_constraints: list[TimeConstraint]
     restrictions: Restrictions
-    preferences: list[Literal["lowest_fare", "shortest_duration"]]
+    preferences: list[Literal["lowest_fare", "shortest_duration", "fewest_transfers"]]
+
+    def fingerprint(self) -> str:
+        """Bind a completed search to the original request, including its restrictions."""
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
 
 def read_request(path: Path) -> TripRequest:
@@ -247,6 +251,7 @@ def match_routes(trip: TripRequest, paths: RouteList, table: Timetable) -> dict:
 
 def search(trip: TripRequest, directory: Path, api: TimetableAPI) -> dict:
     """Use the local FastAPI handlers in process. Only the API accesses SQLite."""
+    request_hash = trip.fingerprint()
     day = trip.travel_date
     paths = api.routes(trip.origin.city, trip.destination.city, day)
     write_json(directory / "selected_routes.json", {"run_id": trip.run_id, **paths.model_dump(mode="json")})
@@ -266,5 +271,6 @@ def search(trip: TripRequest, directory: Path, api: TimetableAPI) -> dict:
         table = Timetable(run_id=trip.run_id, start_date=day, end_date=day, services=[], stops=[], transfers=[])
 
     result = match_routes(trip, paths, table)
+    result["request_hash"] = request_hash
     write_json(directory / "matching_routes.json", result)
     return result

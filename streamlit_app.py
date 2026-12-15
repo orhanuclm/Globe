@@ -3,7 +3,7 @@
 import json
 import os
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
@@ -12,6 +12,7 @@ from uuid import uuid4
 import streamlit as st
 
 from globe.dates import CLOCK_FORMAT, format_date
+from globe.prompt_answers import route_fields
 
 
 API_PORT = int(os.environ.get("GLOBE_API_PORT", "8000"))
@@ -98,55 +99,177 @@ def show_trip(trip: dict, request: dict | None, run_id: str | None) -> None:
         )
 
 
-def show_journey(journey: dict) -> None:
+def duration_label(minutes: int) -> str:
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h {minutes:02} min" if minutes else f"{hours} h"
+
+
+def itinerary_html(legs: list[dict]) -> str:
+    """Keep local clock times visible, even when a trip crosses midnight."""
+    first_date = datetime.fromisoformat(legs[0]["departure_local"]).date()
+
+    def clock(value: str) -> str:
+        local = datetime.fromisoformat(value)
+        day = f" {format_date(local)}" if local.date() != first_date else ""
+        return f"<time>{local:{CLOCK_FORMAT}}{day}</time>"
+
+    rows = []
+    for index, leg in enumerate(legs):
+        if index:
+            previous = legs[index - 1]
+            wait = (datetime.fromisoformat(leg["departure_utc"]) -
+                    datetime.fromisoformat(previous["arrival_utc"])) // timedelta(minutes=1)
+            rows.append(f'<li class="connection">{duration_label(wait)} to change in '
+                        f'{escape(leg["origin"])}</li>')
+        fare = f'€{leg["fare_cents"] / 100:.2f}' if len(legs) > 1 else ""
+        rows.append(f"""
+            <li class="leg">
+              <span class="mode">{escape(leg["mode"].capitalize())}</span>
+              <span class="leg-stops">
+                <span>{clock(leg["departure_local"])} {escape(leg["departure_stop"])}</span>
+                <span><span class="direction">→</span>
+                  {clock(leg["arrival_local"])} {escape(leg["arrival_stop"])}</span>
+              </span>
+              <span class="leg-fare">{fare}</span>
+            </li>
+        """)
+    return '<ol class="itinerary">' + "".join(rows) + '</ol>'
+
+
+def journey_html(journey: dict, recommendation: str | None = None) -> str:
     legs = journey["legs"]
-    path = " → ".join([legs[0]["origin"], *(s["destination"] for s in legs)])
-    hours, minutes = divmod(journey["duration_minutes"], 60)
+    cities = [legs[0]["origin"], *(s["destination"] for s in legs)]
+    path = ' <span class="direction">→</span> '.join(escape(city) for city in cities)
+    start = datetime.fromisoformat(legs[0]["departure_local"])
+    end = datetime.fromisoformat(legs[-1]["arrival_local"])
+    arrival_date = f" {format_date(end)}" if end.date() != start.date() else ""
     price = journey["total_cents"] / 100
-    with st.container(border=True, gap="small"):
-        st.text(f"{path}  ·  {hours} h {minutes:02} min  ·  €{price:.2f}")
-        for leg in legs:
-            start = datetime.fromisoformat(leg["departure_local"])
-            end = datetime.fromisoformat(leg["arrival_local"])
-            st.text(
-                f"{leg['mode'].title()}  ·  {format_date(start)} {start:{CLOCK_FORMAT}} {leg['departure_stop']} → "
-                f"{format_date(end)} {end:{CLOCK_FORMAT}} {leg['arrival_stop']}  ·  €{leg['fare_cents'] / 100:.2f}"
-            )
+    changes = len(legs) - 1
+    change_label = "Direct" if not changes else f"{changes} transfer{'s' if changes != 1 else ''}"
+    overview = f"""
+        <span class="route-heading"><span>{path}</span><strong>€{price:.2f}</strong></span>
+        <span class="route-info">
+          <span>{format_date(start)}</span>
+          <span>{start:{CLOCK_FORMAT}} – {end:{CLOCK_FORMAT}}{arrival_date}</span>
+          <span>{duration_label(journey["duration_minutes"])}</span>
+          <span>{change_label}</span>
+        </span>
+    """
+    itinerary = itinerary_html(legs)
+    if recommendation:
+        return f"""
+            <section class="journey best-route" aria-label="Best route">
+              <h3><span aria-hidden="true">✦</span> Best route</h3>
+              {overview}
+              <p>{escape(recommendation)}</p>
+              {itinerary}
+            </section>
+        """
+    return f'<section class="journey">{overview}{itinerary}</section>'
 
 
-def show_routes(result: dict) -> None:
-    st.text(result["message"])
-    if result["suggestion"]:
+def show_answer(answer: dict) -> None:
+    st.html(journey_html(answer["best_route"], answer["reply"]))
+    alternatives = answer["alternatives"]
+    if alternatives:
+        names = {"shortest_duration": "Travel time", "lowest_fare": "Fare", "fewest_transfers": "Transfers"}
+        priorities = " → ".join(names[key] for key in answer["priority_order"])
+        total = answer["total_alternatives"]
+        count = f" · {len(alternatives)} of {total}" if len(alternatives) < total else ""
+        title = "Other options" if total > 1 else "Other option"
+        items = "".join(
+            f'<li aria-label="Option {i}"><span class="option-number" aria-hidden="true">{i}</span>'
+            f'{journey_html(journey)}</li>'
+            for i, journey in enumerate(alternatives, 1)
+        )
+        st.html(f"""
+            <section class="alternatives">
+              <header><h3>{title}{count}</h3><span>{priorities}</span></header>
+              <ol>{items}</ol>
+            </section>
+        """)
+    if answer["advice"]:
+        st.html(f'<p class="route-advice">{escape(answer["advice"])}</p>')
+
+
+def show_routes(result: dict, ranking: dict | None, answer: dict | None) -> None:
+    if ranking and answer is None:
+        # The verified /rank response is still available while the writer is offline.
+        answer = {**route_fields(ranking), "reply": ranking["message"], "advice": None}
+    if answer and answer["best_route"]:
+        show_answer(answer)
+    else:
+        message = answer["reply"] if answer else result["message"]
+        st.html(f'<p class="message-copy">{escape(message)}</p>')
+    suggestion = (answer or result)["suggestion"]
+    if suggestion:
         st.caption("Alternative only · The requested time would need to change")
-        show_journey(result["suggestion"]["journey"])
+        st.html(journey_html(suggestion["journey"]))
     journeys = result["qualifying_journeys"]
-    if journeys:
+    if journeys and answer is None:
         st.caption("Matching journeys · Unranked")
         for journey in journeys:
-            show_journey(journey)
+            st.html(journey_html(journey))
     rejected = result["rejected_journeys"]
     if rejected:
         with st.expander(f"Excluded journeys ({len(rejected)})"):
             for journey in rejected:
-                show_journey(journey)
+                st.html(journey_html(journey))
                 for reason in journey["rejection_reasons"]:
                     rule = {"allowed_modes": "Allowed modes", "required_modes": "Required modes",
                             "excluded_modes": "Excluded modes", "via": "Required stops"}[reason["rule"]]
                     actual = ", ".join(reason["actual"]) or "none"
                     st.text(f"{rule} · {', '.join(reason['required'])} · This journey · {actual}")
-    st.download_button(
-        "Download route results", json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-        file_name="matching_routes.json", mime="application/json", key=f"routes-{result['run_id']}",
-        on_click="ignore",
-    )
+    with st.expander("Search files"):
+        if ranking:
+            st.download_button(
+                "Download ranked journeys", json.dumps(ranking, ensure_ascii=False, indent=2) + "\n",
+                file_name="routes_list.json", mime="application/json", key=f"ranking-{result['run_id']}",
+                on_click="ignore",
+            )
+        st.download_button(
+            "Download route results", json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+            file_name="matching_routes.json", mime="application/json", key=f"routes-{result['run_id']}",
+            on_click="ignore",
+        )
+
+
+def request_answer(turn: dict) -> None:
+    """Retry the explanation without repeating the search or the ranking."""
+    try:
+        answer = api_request("GET", f"/api/runs/{turn['run_id']}/answer")
+        if any(answer.get(key) != value for key, value in route_fields(turn["ranking"]).items()):
+            raise PlannerError("The saved file changed after ranking. Start a new trip.")
+        turn["answer"] = answer
+        turn.pop("answer_error", None)
+    except PlannerError as error:
+        turn["answer_error"] = str(error)
+
+
+def request_ranking(turn: dict) -> None:
+    try:
+        turn["ranking"] = api_request("POST", f"/api/runs/{turn['run_id']}/rank")
+        turn.pop("ranking_error", None)
+    except PlannerError as error:
+        turn["ranking_error"] = str(error)
+    else:
+        request_answer(turn)
 
 
 def show_turn(turn: dict) -> None:
     with st.chat_message(turn["role"]):
         if turn.get("text"):
             st.html(f'<p class="message-copy">{escape(turn["text"])}</p>')
+        if turn.get("ranking_error"):
+            st.warning("Ranking unavailable. " + turn["ranking_error"])
+            st.button("Retry ranking", key=f"retry-{turn['run_id']}", on_click=request_ranking, args=(turn,))
+        if turn.get("answer_error"):
+            st.warning("Model commentary unavailable. Showing the saved ranking. " + turn["answer_error"])
+            st.button("Retry answer", key=f"answer-{turn['run_id']}", on_click=request_answer, args=(turn,))
         if turn.get("routes"):
-            show_routes(turn["routes"])
+            show_routes(turn["routes"], turn.get("ranking"), turn.get("answer"))
         if turn.get("search_error"):
             st.error(turn["search_error"])
         if turn.get("trip"):
@@ -199,7 +322,9 @@ def main() -> None:
                   </a>
                 </header>
             """)
-            timeline = st.container(key="timeline", height=440, border=False)
+            # A fixed chat box scrolls to the last download button on long replies.
+            has_results = any(turn.get("routes") for turn in state.history)
+            timeline = st.container(key="timeline", height="content" if has_results else 440, border=False)
             with timeline:
                 if not state.history:
                     st.html("""
@@ -241,6 +366,9 @@ def main() -> None:
                         turn["routes"] = api_request("POST", f"/api/runs/{turn['run_id']}/search")
                     except PlannerError as error:
                         turn["search_error"] = str(error)
+                    else:
+                        with timeline, st.spinner("Ranking journeys and writing your answer…"):
+                            request_ranking(turn)
                 state.history.append(turn)
         st.rerun()
 

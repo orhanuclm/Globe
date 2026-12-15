@@ -4,7 +4,7 @@ All Globe models run on the same computer as the application. Model downloads ar
 
 ## Model configuration
 
-Edit [models.toml](models.toml) and set each entry under `[models]` to an installed local Ollama tag. `greeting` selects the classifier, `prompt_agent` selects the model that checks for missing trip details, and `request_agent` selects the model that extracts the structured trip. The terminal, FastAPI planner, and live model tests read the same file. Use `ollama list` to see the tags on your computer.
+Edit [models.toml](models.toml) and set each entry under `[models]` to an installed local Ollama tag. `greeting` classifies messages, `prompt_agent` checks for missing details and writes the final answer, `request_agent` extracts the trip and `ranking_agent` selects the recommended journey. The terminal, FastAPI planner and live model tests read the same file. Use `ollama list` to see the tags on your computer.
 
 ## Greeting Module
 
@@ -86,7 +86,7 @@ python -m globe.request_agent "runs/<run_id>/prompts_request.json"
 
 Add `--reference-date DD-MM-YYYY` to supply the message date for an older file without saved dates. Python callers can use `globe.request_agent.create_request`, which returns the path of the new file.
 
-The [21 saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
+The [saved examples](tests/fixtures/request_agent) each pair a `prompts_request.json` with the expected `request.json`. The suite processes a temporary copy through the Request Agent using the model configured in `models.toml`. Undated messages use 12 December 2026 so relative dates have a fixed starting point.
 
 ```powershell
 python -m unittest -v tests.test_request_agent_models
@@ -184,6 +184,46 @@ The cases combine checks where one request can expose several mistakes. Cases 34
 
 Run `python -m unittest -v tests.test_route_agent` for the additional integration tests, including Streamlit with fixed replies for the earlier models.
 
+## Ranking Agent
+
+After the [Route Agent example](#route-agent), run this command in the same PowerShell window. Streamlit calls this endpoint automatically.
+
+```powershell
+$ranking = Invoke-RestMethod -Uri "$base/runs/$runId/rank" -Method Post
+$ranking.message
+$ranking.ranked_journeys | Format-Table rank, route_id, total_cents, duration_minutes, transfer_count, score
+$ranking.ranked_journeys | Where-Object option_id -EQ $ranking.best_option_id
+```
+
+The [Ranking Agent](globe/ranking_agent.py) reads `request.json` and `matching_routes.json`. For the cheapest train arriving by 18:00 it considers the €40 journey via Madrid and the €55 direct journey. The €30 bus was rejected and stays unranked. The Madrid option wins with 143 points against 162.85. The Prompt Agent explains that you save €15, travel an hour longer and make one extra transfer.
+
+**Change the weights** in [ranking_weights.toml](ranking_weights.toml) and start a fresh trip. No restart is required. The three multipliers follow the traveler's priority order. A lower total score determines the highlighted Best route. The alternatives stay in priority order. See [the scoring examples](docs/ranking-agent-plan.md) for all nine comparisons.
+
+FastAPI saves the verified list to `runs/<run_id>/routes_list.json` and records priority ranks in SQLite. Retrying `/rank` keeps the original scores and fares. If Ollama is unavailable or returns an invalid decision, the search remains available for retry. An empty search returns the recorded reasons without calling the ranking model.
+
+Run `python -m unittest -v tests.test_ranking_agent` for arithmetic, file, API and planner checks with simulated model responses. Run `python -m unittest -v tests.test_ranking_agent_models` to test the configured local model.
+
+## Prompt Agent answers
+
+After the [ranking example](#ranking-agent), read the answer for the same trip. The planner makes this call automatically.
+
+```powershell
+$answer = Invoke-RestMethod -Uri "$base/runs/$runId/answer"
+$answer.best_route | Format-List route_id, total_cents, duration_minutes, transfer_count
+$answer.reply
+$answer.alternatives | Format-Table rank, route_id, total_cents, duration_minutes
+$answer.advice
+```
+
+1. **Read the saved result.** The [Prompt Agent](globe/prompt_agent.py) opens `runs/<run_id>/routes_list.json`. In the train example, `best_option_id` identifies the €40 journey from Ciudad Real via Madrid to Barcelona.
+2. **Prepare the comparison.** The agent places that journey in `best_route`. The €55 direct train becomes option 1 in `alternatives`. Python checks the fares, durations and transfers. Going via Madrid costs €15 less, takes an hour longer and adds one change.
+3. **Write the answer.** The [local writer](globe/prompt_answers.py) uses the same `prompt_agent` model as the clarification step. It joins the verified facts into a short explanation and closing advice. Python checks both passages before they reach the traveler. The direct train might feel more comfortable because it avoids a change. The timetable has no seat ratings.
+4. **Show the options.** The planner highlights the winner once, then numbers up to ten alternatives in saved order. Each shows its stops, local times, fares and transfers. Option numbers refer to the displayed list. The original ranks and stable IDs stay intact, even when the weighted winner was further down the list. The full ranking remains available in **Search files**.
+
+An empty result uses the recorded search reasons and asks which requirement to change. A nearby departure or arrival time stays separate. If the local writer is unavailable or its claims fail verification, the planner keeps the verified ranking visible and offers **Retry answer**. The answer step adds no extra search file.
+
+Run `python -m unittest -v tests.test_prompt_answers` for offline checks or `python -m unittest -v tests.test_prompt_answers_models` to test the configured local writer.
+
 ## Streamlit trip planner
 
 From the project directory, install the dependencies once with a standard Python 3.11 or newer environment. With local Ollama running, start FastAPI in the first terminal.
@@ -201,7 +241,7 @@ python -m streamlit run streamlit_app.py
 
 Open [Globe on this computer](http://127.0.0.1:8501/). Choose an example or type a trip in your own words. Try “Find me the cheapest train to Barcelona tomorrow,” then reply “Ciudad Real” when Globe asks where you’re leaving from. After clarification, the planner lets you download `prompts_request.json` and the structured `request.json`.
 
-Streamlit sends the conversation to FastAPI on this computer. Once the request is complete, the planner calls the same search endpoint as the terminal. It shows matching journeys, any suggested alternative and an expandable list of excluded journeys with their reasons. You can download the unranked results as `matching_routes.json`.
+Streamlit sends the conversation to FastAPI on this computer. Once the request is complete, the planner calls the same search, ranking and [answer](#prompt-agent-answers) endpoints as the terminal. It keeps excluded journeys and time suggestions separate. Download the original results as `matching_routes.json` and the ranked results as `routes_list.json`.
 
 To try the same conversation directly through FastAPI, reuse one conversation ID for both messages. The final response includes the contents of `request.json` in `request`.
 

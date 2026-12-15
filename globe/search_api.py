@@ -1,19 +1,26 @@
-"""Run a saved trip through the Route Agent and record its unranked journeys."""
+"""Search, rank and answer a saved trip in independently retryable stages."""
 
 import json
 import logging
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path as PathParam
 from pydantic import ValidationError
 
+from .ollama import OllamaError
+from .prompt_agent import answer_routes, describe_ranking
+from .ranking_agent import Matches, rank_routes, read_inputs
 from .route_agent import TripRequest, read_request, search
+from .search_files import write_json
 from .timetable_api import TimetableAPI, database_session
 
 
 logger = logging.getLogger(__name__)
+RunID = Annotated[str, PathParam(pattern=r"^[a-zA-Z0-9_-]{1,128}$")]
 
 
 def _begin(database: Path, trip: TripRequest) -> None:
@@ -27,7 +34,7 @@ def _begin(database: Path, trip: TripRequest) -> None:
 
 
 def _finish(database: Path, result: dict) -> None:
-    """Commit both groups together. All rank fields stay NULL until ranking exists."""
+    """Commit both groups together. Ranks stay NULL until the ranking step."""
     run_id = result["run_id"]
     rejected = result["rejected_journeys"]
     reasons = {
@@ -53,12 +60,130 @@ def _finish(database: Path, result: dict) -> None:
         """, (datetime.now(UTC).isoformat(), result["candidate_route_count"], json.dumps(reasons), run_id))
 
 
+def _check_search(db: sqlite3.Connection, trip: TripRequest, matches: Matches) -> dict:
+    """Compare with this run's saved facts, including fares before any later edits."""
+    row = db.execute("SELECT * FROM search_runs WHERE run_id=?", (trip.run_id,)).fetchone()
+    if not row or row["status"] != "complete":
+        raise HTTPException(409, "Complete the route search before ranking.")
+    reasons = json.loads(row["rejection_reasons"])
+    if (row["travel_date"] != trip.travel_date.isoformat()
+            or reasons["by_option_id"] != {j.option_id: j.rejection_reasons for j in matches.rejected_journeys}
+            or reasons["diagnostics"] != matches.diagnostics):
+        raise HTTPException(409, "The saved request or exclusions disagree with the completed search.")
+
+    journeys = matches.qualifying_journeys + matches.rejected_journeys
+    records = {r["option_id"]: r for r in db.execute(
+        "SELECT * FROM journey_results WHERE run_id=?", (trip.run_id,))}
+    legs = {key: [] for key in records}
+    for r in db.execute("""
+        SELECT l.option_id, l.service_id, s.fare_cents
+        FROM journey_legs AS l JOIN search_services AS s USING (run_id, service_id)
+        WHERE l.run_id=? ORDER BY l.position
+    """, (trip.run_id,)):
+        legs[r["option_id"]].append((r["service_id"], r["fare_cents"]))
+    if records.keys() != {j.option_id for j in journeys}:
+        raise HTTPException(409, "The saved options disagree with the completed search.")
+    for j in journeys:
+        record = records[j.option_id]
+        if (j.route_id != record["route_id"] or j.total_cents != record["total_cents"]
+                or j.duration_minutes != record["duration_minutes"]
+                or j.legs[0].get("departure_utc") != record["departure_utc"]
+                or j.legs[-1].get("arrival_utc") != record["arrival_utc"]
+                or [(s.get("service_id"), s.get("fare_cents")) for s in j.legs] != legs[j.option_id]):
+            raise HTTPException(409, "A saved journey disagrees with the completed search.")
+    return {key: r["rank"] for key, r in records.items() if r["rank"] is not None}
+
+
+def _rank_run(directory: Path, database: Path) -> dict:
+    trip, matches = read_inputs(directory)
+    path = directory / "routes_list.json"
+    with database_session(database) as db:
+        _check_search(db, trip, matches)
+
+    saved = None
+    if path.exists():
+        saved = json.loads(path.read_bytes())
+        if not isinstance(saved, dict):
+            raise HTTPException(409, "The saved ranking is invalid.")
+    # Keep SQLite unlocked while the local model is running.
+    result = rank_routes(trip, matches, saved=saved)
+    result["message"] = describe_ranking(result)
+    if saved is not None and saved != result:
+        raise HTTPException(409, "The saved ranking conflicts with this search.")
+    if read_inputs(directory) != (trip, matches):
+        raise HTTPException(409, "The search changed during ranking. Start a new trip.")
+
+    with database_session(database, record=True) as db:
+        current = _check_search(db, trip, matches)
+        ranks = {j["option_id"]: j["rank"] for j in result["ranked_journeys"]}
+        if current and current != ranks:
+            raise HTTPException(409, "This run already has different ranks.")
+        if not current:
+            db.executemany("UPDATE journey_results SET rank=? WHERE run_id=? AND option_id=?",
+                           ((rank, trip.run_id, key) for key, rank in ranks.items()))
+        # A failed write rolls back SQLite. A failed commit leaves a verified file for retry.
+        if path.exists():
+            if json.loads(path.read_bytes()) != result:
+                raise HTTPException(409, "Another ranking was saved for this run.")
+        else:
+            write_json(path, result)
+    return result
+
+
 def search_router(runs_directory: Path, timetable: TimetableAPI) -> APIRouter:
     router = APIRouter(prefix="/api/runs", tags=["Search"])
     root = runs_directory.resolve()
+    ranking_lock = Lock()
+    ranking_runs = set()
+
+    @router.get("/{run_id}/answer")
+    def answer_search(run_id: RunID) -> dict:
+        """Ask the Prompt Agent to present this run's saved routes_list.json."""
+        path = root / run_id / "routes_list.json"
+        if path.resolve() != path:
+            raise HTTPException(422, "Choose a ranking inside the runs directory.")
+        try:
+            return answer_routes(path)
+        except FileNotFoundError as error:
+            raise HTTPException(404, "Complete ranking first. This run has no routes_list.json.") from error
+        except OllamaError as error:
+            raise HTTPException(503, str(error)) from error
+        except (ValidationError, KeyError, TypeError) as error:
+            raise HTTPException(422, "Invalid journey details in routes_list.json.") from error
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except OSError as error:
+            raise HTTPException(500, "Globe could not read routes_list.json.") from error
+
+    @router.post("/{run_id}/rank")
+    def rank_search(run_id: RunID) -> dict:
+        """Verify and save a recommendation for an already completed search."""
+        directory = root / run_id
+        files = ("request.json", "matching_routes.json", "routes_list.json")
+        if directory.resolve() != directory or any((directory / f).is_symlink() for f in files):
+            raise HTTPException(422, "Choose a search inside the runs directory.")
+        with ranking_lock:
+            if run_id in ranking_runs:
+                raise HTTPException(409, "This search is already being ranked.")
+            ranking_runs.add(run_id)
+        try:
+            return _rank_run(directory, timetable.database_path)
+        except FileNotFoundError as error:
+            raise HTTPException(404, "Ranking needs request.json and matching_routes.json.") from error
+        except OllamaError as error:
+            raise HTTPException(503, str(error)) from error
+        except ValidationError as error:
+            raise HTTPException(422, "Invalid ranking input. " + error.errors()[0]["msg"]) from error
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except OSError as error:
+            raise HTTPException(500, "Globe could not read or save the ranking.") from error
+        finally:
+            with ranking_lock:
+                ranking_runs.remove(run_id)
 
     @router.post("/{run_id}/search")
-    def start_search(run_id: Annotated[str, PathParam(pattern=r"^[a-zA-Z0-9_-]{1,128}$")]) -> dict:
+    def start_search(run_id: RunID) -> dict:
         """Check the saved request and return the Route Agent's unranked results."""
         directory = root / run_id
         path = directory / "request.json"

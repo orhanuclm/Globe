@@ -2,7 +2,7 @@
 
 **Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py), [database generator](../globe/database.py) and [FastAPI timetable endpoints](../globe/timetable_api.py). See the [setup instructions](../README.md#mock-timetable) and [PowerShell example](../README.md#try-the-ciudad-real-to-barcelona-example). All data is fictional.
 
-The [Route Agent](route-agent-plan.md) now records qualifying and rejected journeys. The Ranking Agent and Business Integration dashboard are planned.
+The [Route Agent](route-agent-plan.md) records qualifying and rejected journeys. The [Ranking Agent](ranking-agent-plan.md) orders the qualifying journeys and selects the recommendation. The Business Integration dashboard is planned.
 
 ## What counts as one of the 200 routes?
 
@@ -123,6 +123,7 @@ Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id`
 | Caller | API call | What comes back |
 | --- | --- | --- |
 | Planner or terminal | `POST /api/runs/{run_id}/search` | Runs the Route Agent on an unused saved request and returns `matching_routes.json` with qualifying and rejected journeys, diagnostics and any alternative. |
+| Planner or terminal | `POST /api/runs/{run_id}/rank` | Ranks a completed search and returns `routes_list.json` with priority ranks and the highlighted `best_option_id`. |
 | Future planner and dashboard | `GET /api/runs/{run_id}/results` | Search status, feasible counts, ranked options, winning option ID and chart values. If none qualify, return the recorded reasons. |
 | Future local demonstration | `PATCH /api/services/{service_id}/fare` | Validates and saves a new fare in cents for that departure. |
 | Future local demonstration | `POST /api/runs/{run_id}/repeat` | Repeats the saved request against the updated timetable and returns a new run ID. |
@@ -133,15 +134,15 @@ Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id`
 2. The Route Agent reads `request.json` and asks FastAPI for the pre-made paths first. The first departure must fall on the travel date in the origin city's time zone. Save candidates for the endpoints and day in `selected_routes.json` before considering modes or price. Then check named stops, time constraints and transfers.
 3. The Route Agent applies all mode requirements and ordered intermediate cities in Python. It writes qualifying and rejected journeys to separate lists in `matching_routes.json`. Missed connections stay in `diagnostics`.
 4. FastAPI saves all feasible journeys and their legs in one transaction. Each `option_id` comes from the ordered dated service IDs, independent of price, rank and run ID. The rejection reasons identify excluded options. Every rank stays blank at this stage.
-5. Streamlit displays the unranked results. The future Ranking Agent will read just the qualifying journeys and the request's preferences to produce `routes_list.json`.
+5. Streamlit calls the ranking endpoint. FastAPI saves the verified priority ranks to `journey_results` and the weighted recommendation to `routes_list.json`. Read `best_option_id` for the highlighted journey since it can differ from priority rank 1.
 
-A completed chat and route search produces four files. The planned ranking step will add the fifth. The database copy will let the dashboard query a search without reopening files or recalculating prices.
+A completed chat and route search produces four files. Ranking adds the fifth. The dashboard can use the database to count qualifying and rejected journeys without recalculating prices.
 
 ## Worked example for the course
 
 “Find the cheapest train from Ciudad Real to Barcelona on 13 December 2026 arriving by 18:00.”
 
-The times and prices below come from the mock database. The ranking column shows the expected future decision. The Madrid change requires 20 minutes. Arriving at 15:00 rules out a 15:10 departure. The 15:30 train works, and arriving at exactly 18:00 meets the deadline.
+The times and prices below come from the mock database. The Madrid change requires 20 minutes. Arriving at 15:00 rules out a 15:10 departure. The 15:30 train works, and arriving at exactly 18:00 meets the deadline.
 
 | Feasible journey | Local times | Total duration | Total fare | Ranking decision |
 | --- | --- | --- | --- | --- |

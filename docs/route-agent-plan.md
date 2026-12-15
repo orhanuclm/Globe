@@ -5,7 +5,7 @@
 | Route Agent | Which journeys meet every hard requirement? | Python checks the timetable, transfers and the traveler's restrictions. |
 | Ranking Agent | Which qualifying journey is best? | A local language model (LLM) interprets the traveler's preferences and ranks the qualifying journeys. |
 
-The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [local search endpoint](../globe/search_api.py) and [SQLite timetable](database-plan.md) are implemented. The Ranking Agent and dashboard are planned. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
+The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [Ranking Agent](ranking-agent-plan.md), [local search endpoint](../globe/search_api.py) and [SQLite timetable](database-plan.md) are implemented. The dashboard is planned. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
 
 ```text
 Request Agent  →  request.json
@@ -121,9 +121,9 @@ For both journey lists, keep the path ID, ordered dated services with modes, sto
 
 FastAPI saves both lists in `journey_results` and `journey_legs` with all ranks empty. In `search_runs.rejection_reasons`, `by_option_id` keeps each rejected journey's reasons together and `diagnostics` keeps failed connections separate. This search has **3 feasible journeys, 2 qualifying and 1 rejected**. The future dashboard can count each option once even if several rules fail.
 
-### 7. Future handoff to the Ranking Agent
+### 7. Handoff to the Ranking Agent
 
-The Ranking Agent reads the ordered `preferences` from `request.json` and the qualifying journeys from `matching_routes.json`. Its local LLM answers **“Which qualifying journey is best?”** It ranks the supplied option IDs according to the traveler's priorities. For “fastest, then cheapest,” it compares duration first and uses fare to break ties. When implemented, the agent will load its own local model with `globe.config.get_model("ranking_agent")` from the root `models.toml`.
+The Ranking Agent reads the ordered `preferences` from `request.json` and the qualifying journeys from `matching_routes.json`. For “fastest, then cheapest,” it compares duration first and uses fare to break ties. The local model selected by `globe.config.get_model("ranking_agent")` chooses the weighted recommendation. The [ranking guide](ranking-agent-plan.md) explains why that option can differ from priority rank 1.
 
 For this search, `lowest_fare` puts **€40 via Madrid first** and **€55 direct second**. Changing in Madrid saves €15 and adds an hour. Before saving `routes_list.json`, verify the order against the stated preferences and check that every qualifying ID appears exactly once, with no extra IDs. Reuse the Route Agent's fares and times. The Prompt Agent can then present the winner and alternatives.
 
@@ -136,8 +136,8 @@ For this search, `lowest_fare` puts **€40 via Madrid first** and **€55 direc
 | Overnight travel | When the request allows it, search onward departures through the following day, up to the last available timetable date. Request both days together using `end_date` so FastAPI returns the transfer rules for changes across midnight. Record the dates searched. Longer trips may need a wider search window later. |
 | No pre-made path or no first departure | Save both files with empty lists and the API's reason. Skip the timetable lookup because there are no connection IDs. |
 | Paths exist but no journey works | Keep the paths and save an empty journey list with reasons such as an impossible transfer or missed deadline. |
-| Every feasible journey fails a restriction | Save each rejected option and its reasons once. Return an empty `qualifying_journeys` list. No ranked file is written. |
-| Future ranking failure | Keep the Route Agent's results intact if the local ranking model is unavailable or returns an invalid ranking. |
+| Every feasible journey fails a restriction | Save each rejected option and its reasons once. Search returns an empty `qualifying_journeys` list. Ranking writes an empty list with the recorded reasons. |
+| Ranking failure | Keep the Route Agent's results intact if the local ranking model is unavailable or returns an invalid ranking. |
 | Invalid request, unknown city, uncovered date or unavailable API | Report the specific problem separately from a successful search with zero matches. Never invent services or substitute another date. |
 
 ## Verification

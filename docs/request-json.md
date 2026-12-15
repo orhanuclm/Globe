@@ -43,7 +43,7 @@ The Request Agent takes the run ID from the containing folder and puts the “Ci
 }
 ```
 
-The [Route Agent](route-agent-plan.md) checks paths, stops, times, transfers, modes and required intermediate cities in Python. An arrival by 18:00 includes a journey that reaches Barcelona at 18:00. Only the qualifying journeys are available for future ranking.
+The [Route Agent](route-agent-plan.md) checks paths, stops, times, transfers, modes and required intermediate cities in Python. An arrival by 18:00 includes a journey that reaches Barcelona at 18:00. Only qualifying journeys go to the [Ranking Agent](ranking-agent-plan.md).
 
 ## Fields
 
@@ -56,7 +56,7 @@ New calendar fields in saved requests, search records and FastAPI responses use 
 | `travel_date` | The calendar date as `DD-MM-YYYY`. Relative dates use the calendar date of the message that supplied the date. A calendar date without a year uses its next occurrence, including the message date itself. |
 | `time_constraints` | A list of conditions on the first departure or final arrival. Each condition keeps the endpoint event, the time relation, and the local clock time as `HH:MM`. An empty list means the traveler supplied no clock conditions. |
 | `restrictions` | Hard requirements. An empty object means the traveler supplied no additional restrictions. |
-| `preferences` | The traveler's requested sorting criteria, such as `lowest_fare` or `shortest_duration`. An empty list means the traveler gave no ranking preference. |
+| `preferences` | The traveler's ordered criteria, drawn from `lowest_fare`, `shortest_duration` and `fewest_transfers`. An empty list uses time, transfers and fare in that order. |
 
 ## How wording maps to fields
 
@@ -70,6 +70,7 @@ New calendar fields in saved requests, search records and FastAPI responses use 
 | “Must include a train leg” | `"required_modes": ["train"]` |
 | “Via Madrid” | `"via": ["Madrid"]` |
 | “Fastest, then cheapest” | `"preferences": ["shortest_duration", "lowest_fare"]`, in the order the traveler specified. |
+| “Fewest changes, then cheapest” | `"preferences": ["fewest_transfers", "lowest_fare"]`. A strict limit on changes is a separate, unsupported requirement. |
 | “5 days later” | `travel_date` is five calendar days after the date of the message containing that phrase. |
 | “First of May” | `travel_date` is the next 1 May on or after the date of the message. |
 

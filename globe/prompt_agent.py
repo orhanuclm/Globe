@@ -1,10 +1,10 @@
-"""Clarify a trip and write its handoff to the Request Agent."""
+"""Clarify a trip for the Request Agent and answer from the saved ranking."""
 
 import argparse
 import json
 import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,8 +12,11 @@ from .config import get_model
 from .dates import format_date
 from .greeting import GreetingResult, Intent, handle_prompt as classify_prompt
 from .ollama import OllamaError, post_json
+from .prompt_answers import route_fields, write_reply
+from .ranking_agent import DEFAULT_ORDER, Journey
 from .request_agent import DateClarification, create_request
 from .search_files import write_json
+from .timetable_api import Service
 
 
 NON_ROUTING_REPLY = "I can't answer that question. Do you have a question about travel routes?"
@@ -22,6 +25,125 @@ REQUIRED_QUESTIONS = {
     "destination": "Where would you like to go?",
     "travel_date": "What date would you like to travel?",
 }
+
+
+class _AnswerLeg(Service):
+    origin: str
+    destination: str
+    departure_stop: str
+    arrival_stop: str
+
+
+def _check_itinerary(record: dict) -> None:
+    journey = Journey.model_validate(record)
+    legs = [_AnswerLeg.model_validate(leg) for leg in journey.legs]
+    duration = (legs[-1].arrival_utc - legs[0].departure_utc) // timedelta(minutes=1)
+    if (journey.total_cents != sum(leg.fare_cents for leg in legs)
+            or journey.duration_minutes != duration
+            or any(leg.departure_local != leg.departure_utc or leg.arrival_local != leg.arrival_utc
+                   for leg in legs)):
+        raise ValueError("The saved journey's fare or times disagree with its legs.")
+
+
+def read_ranking(path: Path) -> dict:
+    """Read one completed run without changing its priority order or recommendation."""
+    ranking = json.loads(path.read_bytes())
+    if (path.name != "routes_list.json" or not isinstance(ranking, dict)
+            or ranking.get("run_id") != path.parent.name):
+        raise ValueError("The run_id in routes_list.json must match its folder.")
+    journeys = ranking.get("ranked_journeys")
+    order = ranking.get("priority_order")
+    if (not isinstance(journeys, list) or "best_option_id" not in ranking or ranking.get("currency") != "EUR"
+            or not isinstance(order, list) or sorted(order) != sorted(DEFAULT_ORDER)):
+        raise ValueError("The saved ranking is incomplete.")
+    ids = set()
+    for rank, journey in enumerate(journeys, 1):
+        if not isinstance(journey, dict) or journey.get("rank") != rank or "rejection_reasons" in journey:
+            raise ValueError("Expected qualifying journeys in priority order.")
+        _check_itinerary(journey)
+        if journey.get("transfer_count") != len(journey["legs"]) - 1:
+            raise ValueError("The transfer count disagrees with the saved legs.")
+        option_id = journey["option_id"]
+        if option_id in ids:
+            raise ValueError("Each ranked journey must have a unique option_id.")
+        ids.add(option_id)
+    winner = ranking["best_option_id"]
+    if journeys:
+        if not isinstance(winner, str) or winner not in ids or ranking.get("no_match") is not None:
+            raise ValueError("The recommendation must identify a ranked journey.")
+    else:
+        reasons = ranking.get("no_match")
+        if (winner is not None or not isinstance(reasons, dict) or not reasons.get("message")
+                or not isinstance(reasons.get("by_option_id"), dict)):
+            raise ValueError("An empty ranking must include the search reasons and no winner.")
+        if reasons.get("suggestion"):
+            _check_itinerary(reasons["suggestion"]["journey"])
+    return ranking
+
+
+def _no_match_reply(no_match: dict) -> str:
+    """Keep a possible change of time separate from actual matches."""
+    reason = no_match["message"]
+    if no_match.get("suggestion"):
+        return f"{reason} Would you like to change the time or keep it and adjust another requirement?"
+
+    vehicles = {"train": "trains", "bus": "buses", "flight": "flights", "ferry": "ferries",
+                "car": "cars", "metro": "the metro", "tram": "trams"}
+    missed = []
+    for reasons in no_match["by_option_id"].values():
+        for item in reasons:
+            rule, required = item["rule"], item["required"]
+            if rule == "via":
+                detail = "goes via " + " then ".join(required)
+            elif rule == "required_modes":
+                detail = "includes " + " and ".join(f"a {mode} leg" for mode in required)
+            else:
+                modes = [vehicles[mode] for mode in required]
+                detail = ("uses only " + " or ".join(modes) if rule == "allowed_modes"
+                          else "avoids " + " and ".join(modes))
+            if detail not in missed:
+                missed.append(detail)
+    if missed:
+        reason = "Of the journeys that fit your stops and times, none " + " and ".join(missed) + "."
+    return f"{reason} Which trip requirement would you like to change?"
+
+
+def describe_ranking(ranking: dict) -> str:
+    """Explain a verified recommendation using only the two actual journeys."""
+    if ranking["no_match"] is not None:
+        return ranking["no_match"]["message"] + " Which trip requirement would you like to change?"
+    difference = ranking["recommendation"]["difference"]
+    if difference is None:
+        return "This is the only journey that meets all your requirements."
+    cents = difference["total_cents"]
+    minutes = difference["duration_minutes"]
+    changes = difference["transfer_count"]
+    details = []
+    if cents:
+        details.append(f"costs €{abs(cents) / 100:.2f} {'less' if cents < 0 else 'more'}")
+    if minutes:
+        unit = "minute" if abs(minutes) == 1 else "minutes"
+        details.append(f"takes {abs(minutes)} {unit} {'less' if minutes < 0 else 'longer'}")
+    if changes:
+        unit = "transfer" if abs(changes) == 1 else "transfers"
+        details.append(f"has {abs(changes)} {'fewer' if changes < 0 else 'more'} {unit}")
+    if not details:
+        return "The first two options have the same fare, travel time and number of transfers."
+    if len(details) > 1:
+        details[-2:] = [" and ".join(details[-2:])]
+    return "Compared with the first alternative, this journey " + ", ".join(details) + "."
+
+
+def answer_routes(path: Path) -> dict:
+    """Return the recommendation separately, preserving each journey's stable ID and rank."""
+    ranking = read_ranking(path)
+    fields = route_fields(ranking)
+    if fields["best_route"] is None:
+        reply, advice = _no_match_reply(ranking["no_match"]), None
+    else:
+        reply, advice = write_reply(fields["best_route"], fields["alternatives"])
+    return {**fields, "reply": reply, "advice": advice}
+
 
 CLARIFICATION_SCHEMA = {
     "type": "object",

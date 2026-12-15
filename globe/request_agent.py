@@ -65,7 +65,7 @@ EXTRACTION_SCHEMA = _object({
     }),
     "preferences": {
         "type": "array",
-        "items": {"type": "string", "enum": ["lowest_fare", "shortest_duration"]},
+        "items": {"type": "string", "enum": ["lowest_fare", "shortest_duration", "fewest_transfers"]},
     },
     "issues": {"type": "array", "items": TEXT},
 })
@@ -149,7 +149,9 @@ over conflicting wording for that field in the original prompt. Extract only det
   and [] in allowed_modes. A request to travel entirely by train fills only allowed_modes.
 - via: cities explicitly requested as intermediate stops, in order. The trip origin and final destination
   belong in their own fields. If the traveler asks for no intermediate cities, use [].
-- preferences: cheapest is lowest_fare and fastest is shortest_duration. Use stated priority or mention order.
+- preferences: cheapest is lowest_fare, fastest is shortest_duration, and as few changes or transfers
+  as possible is fewest_transfers. Use stated priority or mention order. Never infer a preference from
+  a deadline, a travel mode or an intermediate city. A hard transfer limit belongs in issues.
 Use [] for each unmentioned time constraint, restriction, or preference.
 Use issues for missing or ambiguous cities or date, and unsupported hard requirements such as a fare limit,
 direct-only travel, or a maximum number of transfers. Leave unresolved required strings empty and use [] for no issues.

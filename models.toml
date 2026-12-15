@@ -3,7 +3,4 @@
 greeting = "d3:2b"  # The Greeting Module uses Ollama's System One API.
 prompt_agent = "gemma4:e4b"
 request_agent = "gemma4:e4b"
-
-# Add a tag here if one of these future agents uses a model.
-# router_agent = ""
-# ranking_agent = ""
+ranking_agent = "gemma4:e4b"
