@@ -12,7 +12,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Path as PathParam
 from pydantic import ValidationError
 
-from .business_integration import summarize
+from .business_intelligence import summarize
 from .ollama import OllamaError
 from .prompt_agent import answer_routes, check_itinerary, describe_ranking, read_ranking
 from .ranking_agent import Matches, rank_routes, read_inputs, validate_search

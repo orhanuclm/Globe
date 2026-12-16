@@ -1,4 +1,4 @@
-"""Display the Business Integration report supplied by FastAPI."""
+"""Display the Business Intelligence report supplied by FastAPI."""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -297,30 +297,7 @@ def _details(report: dict, journey_html: Callable) -> None:
                     f'This journey · {", ".join(reason["actual"]) or "none"}')
 
 
-def _fare_editor(report: dict) -> tuple[str, int, int] | None:
-    services = {leg["service_id"]: leg for j in sorted(report["options"], key=lambda j: len(j["legs"]))
-                if j["qualified"] for leg in j["legs"]}
-    if not services:
-        return None
-
-    def label(key: str) -> str:
-        leg = services[key]
-        return (f'{leg["origin"]} → {leg["destination"]} · {MODES[leg["mode"]]} · '
-                f'{_local(leg["departure_local"])} · {_fare(leg["fare_cents"])}')
-
-    with st.expander("Change a mock fare and repeat the trip"):
-        st.caption("Saving a change updates this departure for future searches. Previous results keep their fares.")
-        run = report["run_id"]
-        key = st.selectbox("Departure", list(services), format_func=label, key=f"service-{run}")
-        previous = services[key]["fare_cents"]
-        with st.form(f"edit-{run}-{key}", border=False):
-            value = st.number_input("New fare (€)", min_value=0.0, value=previous / 100, step=1.0, format="%.2f")
-            if st.form_submit_button("Update fare and repeat trip", key=f"repeat-{run}"):
-                return key, round(value * 100), previous
-    return None
-
-
-def show_dashboard(report: dict, journey_html: Callable) -> tuple[str, int, int] | None:
+def show_dashboard(report: dict, journey_html: Callable) -> None:
     st.html(STYLE)
     cards = []
     if report["options"]:
@@ -332,5 +309,3 @@ def show_dashboard(report: dict, journey_html: Callable) -> tuple[str, int, int]
     if report["options"]:
         _scatter(report)
         _details(report, journey_html)
-        return _fare_editor(report)
-    return None

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="-100 -100 200 200" role="img" aria-label="Globe">
+<title>Globe</title>
+<style>.markStatic{display:none}@media (prefers-reduced-motion:reduce){.markStatic{display:inline}.markLive{display:none}}</style>
+<g class="markStatic">
+<defs>
+<clipPath id="marksRim">
+<circle r="100"/>
+</clipPath>
+</defs>
+<g transform="translate(0 0)">
+<g transform="rotate(-5)">
+<circle r="100" fill="#ecfbff"/>
+<g clip-path="url(#marksRim)">
+<path fill="#8ad8ff" d="M25 -110 C-9 -53 -17 23 0 118 H-115 V-110Z">
+</path>
+<path fill="#3066f6" d="M-115-110 H-17 C-10-77 -63-87 -58-54 C-52-30 -81-28 -73-5 C-55 38 -83 18 -114 16Z M-117 40 Q-63 25 -63 46 C-63 58 -34 57 -39 73 Q-54 95 -50 107 H-111Z">
+</path>
+<path fill="#398cff" d="M65-115 C82-74 30-73 62-55 C89-41 49-18 71 3 Q79 13 84 43 L115 14 V-110Z">
+</path>
+</g>
+<circle r="97" fill="none" stroke="#f1fbff" stroke-width="6"/>
+<g transform="translate(-35 -15)">
+<path fill="#091528" d="M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z">
+</path>
+</g>
+<g transform="translate(35 -15)">
+<path fill="#091528" d="M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z">
+</path>
+</g>
+<path fill="none" stroke="#091528" stroke-width="12" stroke-linecap="round" d="M-42 17 C-28 48 24 55 42 13">
+</path>
+</g>
+</g>
+</g>
+<g class="markLive">
+<defs>
+<clipPath id="markRim">
+<circle r="100"/>
+</clipPath>
+</defs>
+<g transform="translate(0 0)">
+<g transform="rotate(-5)">
+<animateTransform attributeName="transform" type="rotate" dur="1.8s" fill="freeze" calcMode="spline" keyTimes="0;0.13889;0.27778;0.4;0.62222;0.83333;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" values="-5;-5;-11;-11;-4;-5;-5"/>
+<circle r="100" fill="#ecfbff"/>
+<g clip-path="url(#markRim)">
+<path fill="#8ad8ff" d="M25 -110 C-9 -53 -17 23 0 118 H-115 V-110Z">
+</path>
+<path fill="#3066f6" d="M-115-110 H-17 C-10-77 -63-87 -58-54 C-52-30 -81-28 -73-5 C-55 38 -83 18 -114 16Z M-117 40 Q-63 25 -63 46 C-63 58 -34 57 -39 73 Q-54 95 -50 107 H-111Z">
+</path>
+<path fill="#398cff" d="M65-115 C82-74 30-73 62-55 C89-41 49-18 71 3 Q79 13 84 43 L115 14 V-110Z">
+</path>
+</g>
+<circle r="97" fill="none" stroke="#f1fbff" stroke-width="6"/>
+<g transform="translate(-35 -15)">
+<path fill="#091528" d="M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z">
+</path>
+</g>
+<g transform="translate(35 -15)">
+<path fill="#091528" d="M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z">
+<animate attributeName="d" dur="1.8s" fill="freeze" calcMode="spline" keyTimes="0;0.19444;0.27222;0.38889;0.47222;1" keySplines="0.42 0 0.32 1;0.42 0 0.32 1;0.42 0 0.32 1;0.42 0 0.32 1;0.42 0 0.32 1" values="M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z;M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z;M14 0 C8 -10 -6 -10 -14 0 C-17 5 -11 9 -8 6 C-2 0 2 -1 8 5 C11 8 17 5 14 0 L14 0Z;M14 0 C8 -10 -6 -10 -14 0 C-17 5 -11 9 -8 6 C-2 0 2 -1 8 5 C11 8 17 5 14 0 L14 0Z;M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z;M10 -6 C9 -12 5 -18 0 -18 C-7 -18 -11 -11 -11 0 C-11 11 -7 18 0 18 C6 18 11 11 11 4 L11 -1Z"/>
+</path>
+</g>
+<path fill="none" stroke="#091528" stroke-width="12" stroke-linecap="round" d="M-42 17 C-28 48 24 55 42 13">
+</path>
+</g>
+</g>
+</g>
+</svg>

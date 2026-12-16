@@ -2,7 +2,7 @@
 
 **Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py), [database generator](../globe/database.py) and [FastAPI timetable endpoints](../globe/timetable_api.py). See the [setup instructions](../README.md#mock-timetable) and [PowerShell example](../README.md#try-the-ciudad-real-to-barcelona-example). All data is fictional.
 
-The [Route Agent](route-agent-plan.md) records qualifying and rejected journeys. The [Ranking Agent](ranking-agent-plan.md) orders the qualifying journeys and selects the recommendation. The [Business Integration guide](business-integration-plan.md) explains how the dashboard reads the latest completed search.
+The [Route Agent](route-agent-plan.md) records qualifying and rejected journeys. The [Ranking Agent](ranking-agent-plan.md) orders the qualifying journeys and selects the recommendation. The [Business Intelligence guide](business-intelligence-plan.md) explains how the dashboard reads the latest completed search.
 
 ## What counts as one of the 200 routes?
 
@@ -37,7 +37,7 @@ SQLite search results   ←  FastAPI  ←  Route Agent
       FastAPI  ↔  Streamlit recommendation and dashboard
 ```
 
-Every FastAPI label refers to the same local application at `127.0.0.1:8000`. Both sets of tables live in one database. Only the API opens the database during a search. The Route Agent asks for timetable facts. The Business Integration tab reads the completed report through the same API.
+Every FastAPI label refers to the same local application at `127.0.0.1:8000`. Both sets of tables live in one database. Only the API opens the database during a search. The Route Agent asks for timetable facts. The Business Intelligence tab reads the completed report through the same API.
 
 ## What goes in the database
 
@@ -128,7 +128,7 @@ Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id`
 | Dashboard | `GET /api/runs/latest` | ID and completion time of the latest completed route search, including one with no matches. |
 | Dashboard | `GET /api/runs/{run_id}/results` | Counts, options, reasons, chart values, ranking status and the winning ID if available. |
 | Fare demonstration | `PATCH /api/services/{service_id}/fare` | Saves `fare_cents` for future searches. An optional `previous_cents` must match the current price. |
-| Fare demonstration | `POST /api/runs/{run_id}/repeat` | Returns a new ID, the copied trip and request, and new unranked results. The planner then calls the usual ranking and answer endpoints. |
+| Fare demonstration | `POST /api/runs/{run_id}/repeat` | Returns a new ID, the copied trip and request, and new unranked results. Use the new ID for ranking. |
 
 ### How a search becomes a dashboard
 
@@ -165,7 +165,7 @@ For a lookup of all departures on those three connections on 13 December, the da
 | Fare distribution | The two ranked journeys contribute €40 and €55. |
 | Direct versus via Madrid | Compare the cheapest eligible journey in each group. Changing in Madrid saves €15 and adds one hour, including the wait. |
 
-**Live fare demonstration.** The [dashboard form](../README.md#business-integration) can change the direct train to €35 and call `repeat`. FastAPI copies the prompt, answers and structured request into a new run, updating the request's run ID. The direct train now wins by €5. Its option ID stays the same and the previous search still shows €55.
+**Live fare demonstration.** Use [FastAPI](business-intelligence-plan.md#verify-the-course-demonstration) to change the direct train to €35, repeat the search and rank the new run. Refresh the dashboard to see the direct train win by €5. Its option ID stays the same and the previous search still shows €55.
 
 ## Technology choices
 
@@ -176,7 +176,7 @@ For a lookup of all departures on those three connections on 13 December, the da
 | FastAPI and Uvicorn | FastAPI defines which questions the application accepts. Uvicorn runs that API on this computer. Both are already in the project. |
 | Pydantic | Already checks the shape of chat messages. Extend it to validate dates, IDs, fares and API responses. |
 | HTTP and JSON | HTTP carries local requests and replies. JSON is the readable format used for their data and for the agents' saved files. |
-| Streamlit | Displays the trip planner and Business Integration tab with charts from the same saved search. |
+| Streamlit | Displays the trip planner and Business Intelligence tab with charts from the same saved search. |
 
 ## Build order and checks
 
@@ -184,4 +184,4 @@ For a lookup of all departures on those three connections on 13 December, the da
 2. **Mock data complete.** The tests verify 200 paths, dated services, city aliases, connections, transfer rules and repeatable IDs.
 3. **FastAPI connection complete.** The [HTTP tests](../tests/test_timetable_api.py) verify both paths, the actual stops, times, prices and change rules. They distinguish an unknown city, a missing path and a date outside timetable coverage.
 4. **Route Agent complete.** The [Route Agent tests](../tests/test_route_agent.py) verify the saved records, restrictions, transfers, overnight journeys and nearest-time suggestions, including a comparison of the API and Streamlit results.
-5. **Business Integration complete.** The [dashboard tests](../tests/test_business_integration.py) verify the API and Streamlit results, including the switch in recommendation when the direct fare drops.
+5. **Business Intelligence complete.** The [dashboard tests](../tests/test_business_intelligence.py) verify the API and Streamlit results, including the switch in recommendation when the direct fare drops.

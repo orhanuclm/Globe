@@ -12,7 +12,6 @@ from streamlit.testing.v1 import AppTest
 
 from globe.database import connect
 from globe.search_files import write_json
-from tests.test_prompt_agent import writer_reply
 from tests.test_ranking_agent import LEGACY_WEIGHTS, choose_lowest
 from tests.test_route_agent import EXAMPLE, PROMPT
 from tests.test_timetable_api import LocalApiTest
@@ -22,7 +21,6 @@ class DashboardTest(LocalApiTest):
     def setUp(self):
         super().setUp()
         self.rank_model = self.enterContext(patch("globe.ranking_agent.post_json", side_effect=choose_lowest))
-        self.enterContext(patch("globe.prompt_answers.post_json", side_effect=writer_reply))
         self.enterContext(patch.dict(os.environ, GLOBE_API_PORT=str(self.port)))
 
     def search(self, **changes):
@@ -36,10 +34,16 @@ class DashboardTest(LocalApiTest):
     def report(self, run, status=200):
         return self.request(f"/api/runs/{run.name}/results", status=status)
 
+    def update_fare(self, service_id, data, status=200):
+        with closing(HTTPConnection("127.0.0.1", self.port, timeout=5)) as client:
+            client.request("PATCH", f"/api/services/{service_id}/fare", json.dumps(data),
+                           {"Content-Type": "application/json"})
+            self.assertEqual(client.getresponse().status, status)
+
     def app(self):
         app = AppTest.from_file(str(Path(__file__).parents[1] / "streamlit_app.py"), default_timeout=20).run()
-        self.assertEqual([t.label for t in app.tabs], ["Trip planner", "Business Integration"])
-        app.session_state["view"] = "Business Integration"
+        self.assertEqual([t.label for t in app.tabs], ["Trip planner", "Business Intelligence"])
+        app.session_state["view"] = "Business Intelligence"
         app.run()
         self.assertFalse(app.exception or app.error)
         return app
@@ -141,17 +145,23 @@ class DashboardTest(LocalApiTest):
         self.assertEqual(report["best_option_id"], ranking["ranked_journeys"][1]["option_id"])
         self.assertEqual(list(self.app().dataframe[0].value["Status"]), ["Qualified", "Recommended", "Qualified"])
 
-    def test_dashboard_fare_change_repeats_and_preserves_old_run(self):
+    def test_read_only_dashboard_refreshes_after_api_fare_change(self):
         run = self.search()
         self.request(f"/api/runs/{run.name}/rank", {})
         old = self.report(run)
         app = self.app()
-        self.assertEqual(app.number_input[0].value, 55.0)
+        self.assertNotIn("Change a mock fare and repeat the trip", [e.label for e in app.expander])
+        self.assertFalse(app.number_input)
+        self.assertEqual([button.label for button in app.button], ["Refresh"])
         self.assertIn("€15.00 less · 1 h longer", self.markup(app))
-        app.number_input[0].set_value(35.0)
-        app.button(key=f"repeat-{run.name}").click().run()
+        direct = next(j for j in old["options"] if j["qualified"] and len(j["legs"]) == 1)
+        self.update_fare(direct["legs"][0]["service_id"], {"fare_cents": 3500, "previous_cents": 5500})
+        repeat = self.request(f"/api/runs/{run.name}/repeat", {})
+        new_run = self.runs / repeat["run_id"]
+        self.request(f"/api/runs/{new_run.name}/rank", {})
+        app.button(key="refresh-results").click().run()
         html = self.markup(app)
-        new_run = self.runs / self.request("/api/runs/latest")["run_id"]
+        self.assertEqual(self.request("/api/runs/latest")["run_id"], new_run.name)
         self.assertNotEqual(run, new_run)
         self.assertEqual({p.name for p in run.iterdir()}, {p.name for p in new_run.iterdir()})
         self.assertEqual(self.report(run), old)
@@ -163,10 +173,7 @@ class DashboardTest(LocalApiTest):
         self.assertIn("€35.00 · 3 h", html)
         self.assertIn("€30 – &lt;€40", html)
         self.assertEqual(list(app.dataframe[0].value["Fare"]), [35, 40, 30])
-        app.session_state["view"] = "Trip planner"
-        app.run()
-        self.assertIn("€35.00", self.markup(app))
-        self.assertEqual(app.session_state["history"][-1]["ranking"]["best_option_id"], new["best_option_id"])
+        self.assertEqual(app.session_state["history"], [])
 
     def test_conflicting_files_do_not_publish_invented_counts(self):
         run = self.search()
@@ -189,8 +196,5 @@ class DashboardTest(LocalApiTest):
         for name, data, status in [(service, {"fare_cents": -1}, 422), (service, {"fare_cents": 10.1}, 422),
                                    ("unknown", {"fare_cents": 10}, 404),
                                    (service, {"fare_cents": 3500, "previous_cents": 99}, 409)]:
-            with closing(HTTPConnection("127.0.0.1", self.port, timeout=5)) as client:
-                client.request("PATCH", f"/api/services/{name}/fare", json.dumps(data),
-                               {"Content-Type": "application/json"})
-                self.assertEqual(client.getresponse().status, status)
+            self.update_fare(name, data, status=status)
         self.assertEqual(self.report(self.search())["comparison"][0]["total_cents"], 5500)

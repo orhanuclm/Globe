@@ -1,8 +1,8 @@
-# Business Integration dashboard
+# Business Intelligence dashboard
 
-Open **Business Integration** beside **Trip planner** in Streamlit. It shows how many journeys met the traveler's requirements and which modes and leg counts appeared across the entire search. [Start Globe and run the example](../README.md#business-integration).
+Open **Business Intelligence** beside **Trip planner** in Streamlit. It shows how many journeys met the traveler's requirements and which modes and leg counts appeared across the entire search. [Start Globe and run the example](../README.md#business-intelligence).
 
-FastAPI calculates these answers in Python from the records Globe already saves. Opening the tab is read-only and works offline without any model calls. Only submitting the fare form can change the timetable and start a fresh search.
+FastAPI calculates these answers in Python from the records Globe already saves. The dashboard is read-only and works offline without any model calls.
 
 ## What the traveler sees
 
@@ -27,7 +27,7 @@ Charts 2 and 3 include both rejected and qualifying journeys, even when the plan
 1. The Prompt Agent saves the traveler's words. The Request Agent identifies the two cities, the date, train-only travel, the arrival deadline and the lowest-fare preference.
 2. The Route Agent asks FastAPI for paths and then departures. It finds **2 paths** and **9 departures**. The train reaching Madrid at 15:00 cannot connect to the 15:10 departure because the change requires 20 minutes. The 15:30 departure works.
 3. Three journeys fit the timetable and deadline. The Route Agent excludes the bus, records why and sends the two train options to ranking.
-4. The Ranking Agent ranks the trains. The Prompt Agent presents the saved winner. Business Integration reads the same result and also shows the excluded bus.
+4. The Ranking Agent ranks the trains. The Prompt Agent presents the saved winner. Business Intelligence reads the same result and also shows the excluded bus.
 
 | Journey | Local times | Duration | Total fare | Outcome |
 | --- | --- | ---: | ---: | --- |
@@ -53,13 +53,13 @@ Streamlit trip planner → local FastAPI
   └─ GET /answer   routes_list.json → Prompt Agent → planner recommendation
 
 SQLite search records ─┐
-                       ├→ FastAPI → Python counts for one run → Business Integration tab
+                       ├→ FastAPI → Python counts for one run → Business Intelligence tab
 Saved run files ───────┘
 ```
 
 The diagram shortens endpoint names. Streamlit calls `/api/chat` and then `/api/runs/{run_id}/search`, `/rank` and `/answer` under that run. The existing [search API](../globe/search_api.py) records search results and ranks in [SQLite](../globe/schema.sql). All five files live in `runs/<run_id>/`. Only FastAPI reads the database and files for the dashboard.
 
-| Source | What Business Integration uses |
+| Source | What Business Intelligence uses |
 | --- | --- |
 | `prompts_request.json` | Original words and clarifications stay with the Prompt and Request Agents. The dashboard can omit the conversation. |
 | `request.json` | Travel date, requested places, time conditions, restrictions and preferences for the header. |
@@ -82,10 +82,10 @@ The diagram shortens endpoint names. Streamlit calls `/api/chat` and then `/api/
 | --- | --- |
 | [globe/search_api.py](../globe/search_api.py) | Reads the latest ID and verified search results. Repeats a saved trip with a fresh ID on request. |
 | [globe/timetable_api.py](../globe/timetable_api.py) | Updates a dated service's mock fare and checks whether another edit already changed it. |
-| [globe/business_integration.py](../globe/business_integration.py) | Turns verified records into counts, fare bands and comparison rows. |
-| [streamlit_app.py](../streamlit_app.py) | Handles the tabs, calls FastAPI and passes a repeated search through the planner's ranking and answer steps. |
-| [globe/dashboard.py](../globe/dashboard.py) and [dashboard.css](../globe/dashboard.css) | Render the pie, bars, interactive scatter plot, selectable journey table and fare form. |
-| [tests/test_business_integration.py](../tests/test_business_integration.py) | Checks counts, API responses and displayed values against temporary searches. |
+| [globe/business_intelligence.py](../globe/business_intelligence.py) | Turns verified records into counts, fare bands and comparison rows. |
+| [streamlit_app.py](../streamlit_app.py) | Handles the tabs and requests the latest completed search from FastAPI. |
+| [globe/dashboard.py](../globe/dashboard.py) and [dashboard.css](../globe/dashboard.css) | Render the pie, bars, interactive scatter plot and selectable journey table. |
+| [tests/test_business_intelligence.py](../tests/test_business_intelligence.py) | Checks counts, API responses and displayed values against temporary searches. |
 
 ### What FastAPI returns
 
@@ -130,6 +130,6 @@ Use the saved `best_option_id` to highlight the same journey as the planner. Glo
 ## Verify the course demonstration
 
 1. Compare the [train example](../tests/fixtures/route_agent/01_train_by_six/request.json) in FastAPI and Streamlit. Changing in Madrid saves **€15** and adds **1 hour**.
-2. In the fare form, lower the direct train to **€35**. The dashboard sends `PATCH /api/services/{service_id}/fare` with integer cents. This changes the local timetable for future searches. The price check prevents overwriting a newer edit.
-3. The form then calls `POST /api/runs/{run_id}/repeat`. FastAPI copies the original prompt when available and the structured request, assigns a new ID and runs the Route Agent. Streamlit calls the standard ranking and answer endpoints. The direct train now wins by **€5**. The price chart and recommendation switch together. Counts and option IDs stay the same. The old run still shows €55.
-4. Restore the €55 fare with the same form. If ranking is unavailable, the fare is already saved and the planner offers **Retry ranking**. The offline tests use temporary databases and simulated model replies so they leave the local timetable untouched.
+2. Use FastAPI's `PATCH /api/services/{service_id}/fare` with `{"fare_cents": 3500, "previous_cents": 5500}` for the direct train. This changes the local timetable for future searches.
+3. Call `POST /api/runs/{run_id}/repeat` on the original search, then `POST /api/runs/{run_id}/rank` with the new ID. Choose **Refresh** in Business Intelligence. The direct train now wins by **€5**. The price chart and recommendation switch together. Counts and option IDs stay the same. The old run still shows €55.
+4. Restore the original fare through the same PATCH endpoint with `{"fare_cents": 5500, "previous_cents": 3500}`. The offline tests use temporary databases and simulated model replies so they leave the local timetable untouched.

@@ -2,7 +2,6 @@
 
 import json
 import os
-from base64 import b64encode
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
@@ -13,6 +12,7 @@ from uuid import uuid4
 
 import streamlit as st
 
+from globe import mascot
 from globe.animation import show_animation
 from globe.dashboard import show_dashboard
 from globe.dates import CLOCK_FORMAT, duration_label, format_date
@@ -21,7 +21,6 @@ from globe.prompt_answers import route_fields
 
 API_PORT = int(os.environ.get("GLOBE_API_PORT", "8000"))
 STYLE = Path(__file__).parent / "globe" / "planner.css"
-MASCOT = "data:image/svg+xml;base64," + b64encode(STYLE.with_name("mascot.svg").read_bytes()).decode("ascii")
 GREETINGS = ("What’s the destination?", "Where are we headed?", "Where to next?")
 
 EXAMPLES = {
@@ -94,7 +93,7 @@ def show_welcome() -> None:
     greeting = GREETINGS[st.session_state.get("greeting", 0)]
     st.html(f"""
         <div class="welcome">
-          <img src="{MASCOT}" alt="Globe, a smiling Earth in sunglasses, waves hello">
+          <img src="{mascot.image('welcome')}" alt="Globe spins, smiles and winks">
           <h2>{greeting}</h2>
           <p>Hi, I’m Globe! Tell me where you’re starting from and when you’d like to travel.</p>
         </div>
@@ -108,7 +107,7 @@ def thinking() -> Iterator[Callable[[str], None]]:
     with panel.container(gap=None):
         st.html(f"""
             <div class="globe-thinking">
-              <img src="{MASCOT}#thinking" alt="">
+              <img src="{mascot.image('thinking')}" alt="">
               <strong>Globe is thinking…</strong>
             </div>
         """)
@@ -325,7 +324,7 @@ def show_turn(turn: dict, *, busy: bool) -> None:
                 show_trip(turn["trip"], turn.get("request"), turn.get("run_id"))
 
 
-def business_integration() -> None:
+def business_intelligence() -> None:
     with st.container(horizontal=True, vertical_alignment="center"):
         st.html('<h1 class="bi-title">Latest completed search</h1>')
         st.button("Refresh", icon=":material/refresh:", key="refresh-results")
@@ -339,29 +338,11 @@ def business_integration() -> None:
         st.error(str(error))
         return
 
-    action = show_dashboard(report, journey_html)
-    if action is None:
-        return
-    service_id, cents, previous = action
-    with st.status("Repeating the trip with current fares") as status:
-        try:
-            if cents != previous:
-                api_request("PATCH", f"/api/services/{service_id}/fare",
-                            {"fare_cents": cents, "previous_cents": previous})
-                st.write("Mock timetable updated. Previous searches keep their original fares.")
-            repeat = api_request("POST", f"/api/runs/{run_id}/repeat")
-        except PlannerError as error:
-            status.update(label="Could not repeat this trip", state="error", expanded=True)
-            st.error(str(error))
-            return
-        turn = {**repeat, "role": "assistant", "text": "Trip repeated with current fares."}
-        request_ranking(turn, lambda label: status.update(label=label))
-        st.session_state.history.append(turn)
-    st.rerun()
+    show_dashboard(report, journey_html)
 
 
 def main() -> None:
-    st.set_page_config(page_title="Globe · Trip planner", layout="wide")
+    st.set_page_config(page_title="Globe · Trip Planner", layout="wide")
     st.html(STYLE)
     state = st.session_state
     if "conversation_id" not in state:
@@ -377,19 +358,19 @@ def main() -> None:
     if message and (not state.failed or state.failed["message"] != message):
         state.history.append({"role": "user", "text": message})
 
-    st.html("""
+    st.html(f"""
         <header class="masthead">
-          <span class="brand"><span class="globe-mark" aria-hidden="true"></span>Globe</span>
+          <span class="brand"><img class="globe-mark" src="{mascot.image('mark')}" alt="">Globe</span>
           <span class="local-badge"><span aria-hidden="true"></span>On this device</span>
         </header>
     """)
 
     trip_tab, dashboard_tab = st.tabs(
-        ["Trip planner", "Business Integration"], key="view", on_change="rerun", bind="query-params",
+        ["Trip Planner", "Business Intelligence"], key="view", on_change="rerun", bind="query-params",
     )
     if dashboard_tab.open:
         with dashboard_tab, st.container(key="business"):
-            business_integration()
+            business_intelligence()
         return
 
     with trip_tab, st.container(key="workspace", gap=None):
@@ -410,7 +391,7 @@ def main() -> None:
         with planner, st.container(key="planner"):
             st.html(f"""
                 <header class="planner-bar">
-                  <h1>Trip planner</h1>
+                  <h1>Trip Planner</h1>
                   <a href="http://127.0.0.1:{API_PORT}/openapi.json" target="_blank" rel="noopener">
                     API schema <span aria-hidden="true">↗</span>
                   </a>

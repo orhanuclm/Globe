@@ -1,8 +1,8 @@
-**Business Integration**
+**Business Intelligence**
 
-DONE    -Plan the dashboard architecture and charts (business-integration-plan.md)
+DONE    -Plan the dashboard architecture and charts (business-intelligence-plan.md)
 DONE    -Add read-only FastAPI results for the latest completed search and for a specific run
-DONE    -Build the Business Integration tab with journey outcomes, a transport pie chart and leg counts
+DONE    -Build the Business Intelligence tab with journey outcomes, a transport pie chart and leg counts
 DONE    -Add ranked fares, direct versus connecting journeys and price versus duration
 DONE    -Show rejection reasons and a selectable journey details table
 DONE    -Verify the fare change demo with a temporary timetable

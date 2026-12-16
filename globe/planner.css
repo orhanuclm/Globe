@@ -40,10 +40,7 @@
   letter-spacing: -.06em;
   line-height: 1.15;
 }
-.globe-mark { position: relative; width: 30px; height: 30px; border: 1.6px solid currentColor; border-radius: 50%; }
-.globe-mark::before, .globe-mark::after { content: ""; position: absolute; }
-.globe-mark::before { inset: -1px 6px; border: 1.4px solid currentColor; border-radius: 50%; }
-.globe-mark::after { top: 50%; left: 0; right: 0; border-top: 1.4px solid currentColor; }
+.globe-mark { width: 30px; height: 30px; }
 .local-badge {
   display: inline-flex;
   align-items: center;

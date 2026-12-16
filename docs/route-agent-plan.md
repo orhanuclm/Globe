@@ -5,7 +5,7 @@
 | Route Agent | Which journeys meet every hard requirement? | Python checks the timetable, transfers and the traveler's restrictions. |
 | Ranking Agent | Which qualifying journey is best? | A local language model (LLM) interprets the traveler's preferences and ranks the qualifying journeys. |
 
-The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [Ranking Agent](ranking-agent-plan.md), [local search endpoint](../globe/search_api.py), [SQLite timetable](database-plan.md) and [dashboard](business-integration-plan.md) are implemented. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
+The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [Ranking Agent](ranking-agent-plan.md), [local search endpoint](../globe/search_api.py), [SQLite timetable](database-plan.md) and [dashboard](business-intelligence-plan.md) are implemented. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
 
 ```text
 Request Agent  →  request.json
@@ -146,4 +146,4 @@ Run `python -m unittest -v tests.test_route_agent` from the project root. The [t
 
 1. Check both example paths, nine services, the missed connection, the arrival deadline and the two unranked train options.
 2. Exercise named stops, midnight changes, ordered intermediate cities, all mode restrictions, nearest-time suggestions, empty results and failures. Compare the API with the Streamlit planner and verify stable IDs across fare changes.
-3. Use the [Business Integration tests](../tests/test_business_integration.py) to verify that lowering the direct fare to €35 for a fresh cheapest-train search changes the recommendation and chart together.
+3. Use the [Business Intelligence tests](../tests/test_business_intelligence.py) to verify that lowering the direct fare to €35 for a fresh cheapest-train search changes the recommendation and chart together.
