@@ -263,3 +263,29 @@ foreach ($tripMessage in @('Find me the cheapest train to Barcelona tomorrow', '
     Invoke-RestMethod -Uri $tripUrl -Method Post -ContentType 'application/json' -Body $tripBody
 }
 ```
+
+## Business Integration
+
+Open [Business Integration](http://127.0.0.1:8501/?view=Business%20Integration) beside **Trip planner**. The tab reads the latest completed search, including one made from the terminal. Use **Refresh** after an external search or ranking finishes. Opening a report works without Ollama. On an older installation, update the local environment with `python -m pip install -r requirements.txt` for the Streamlit tabs.
+
+The [dashboard guide](docs/business-integration-plan.md) explains how Globe counts journeys, restrictions and legs. The pie shows the share of all legs by mode. The **Journeys** column counts a two-train journey once for Train. The price distribution and price versus duration plot use the full ranking. Select a row in **Journey details** to inspect the stops, transfers and rejection reasons.
+
+### Compare the API with the dashboard
+
+After running a [route search](#route-agent) and [ranking](#ranking-agent), read the saved result in PowerShell.
+
+```powershell
+$base = 'http://127.0.0.1:8000/api/runs'
+$latest = Invoke-RestMethod -Uri "$base/latest"
+$report = Invoke-RestMethod -Uri "$base/$($latest.run_id)/results"
+$report.journeys
+$report.legs_by_mode
+$report.comparison | Format-Table route_id, total_cents, duration_minutes
+$report.options | Where-Object option_id -eq $report.best_option_id
+```
+
+Compare the run ID, counts and recommendation with the dashboard. For the train-only Ciudad Real → Barcelona example arriving by 18:00, Globe finds three journeys, excludes one bus and ranks two trains. The pie counts three train legs and one bus leg.
+
+For the fare demonstration, open **Change a mock fare and repeat the trip**, select the direct train, enter **35.00** and choose **Update fare and repeat trip**. This changes that departure in the local timetable for future searches. Globe repeats the saved request under a new ID, runs the normal ranking and adds the result to the planner. The €35 direct train now beats €40 via Madrid. Repeat with **55.00** to restore the original mock fare. Prior search records keep their saved prices.
+
+Run `python -m unittest -v tests.test_business_integration` to check the API and Streamlit together with temporary timetables and simulated model replies.

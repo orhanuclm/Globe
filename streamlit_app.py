@@ -14,7 +14,8 @@ from uuid import uuid4
 import streamlit as st
 
 from globe.animation import show_animation
-from globe.dates import CLOCK_FORMAT, format_date
+from globe.dashboard import show_dashboard
+from globe.dates import CLOCK_FORMAT, duration_label, format_date
 from globe.prompt_answers import route_fields
 
 
@@ -141,13 +142,6 @@ def show_trip(trip: dict, request: dict | None, run_id: str | None) -> None:
             key=f"request-{run_id}",
             on_click="ignore",
         )
-
-
-def duration_label(minutes: int) -> str:
-    hours, minutes = divmod(minutes, 60)
-    if not hours:
-        return f"{minutes} min"
-    return f"{hours} h {minutes:02} min" if minutes else f"{hours} h"
 
 
 def itinerary_html(legs: list[dict]) -> str:
@@ -331,6 +325,41 @@ def show_turn(turn: dict, *, busy: bool) -> None:
                 show_trip(turn["trip"], turn.get("request"), turn.get("run_id"))
 
 
+def business_integration() -> None:
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.html('<h1 class="bi-title">Latest completed search</h1>')
+        st.button("Refresh", icon=":material/refresh:", key="refresh-results")
+    try:
+        run_id = api_request("GET", "/api/runs/latest", timeout=5)["run_id"]
+        if not run_id:
+            st.info("Plan a trip to see its results here.")
+            return
+        report = api_request("GET", f"/api/runs/{run_id}/results", timeout=15)
+    except PlannerError as error:
+        st.error(str(error))
+        return
+
+    action = show_dashboard(report, journey_html)
+    if action is None:
+        return
+    service_id, cents, previous = action
+    with st.status("Repeating the trip with current fares") as status:
+        try:
+            if cents != previous:
+                api_request("PATCH", f"/api/services/{service_id}/fare",
+                            {"fare_cents": cents, "previous_cents": previous})
+                st.write("Mock timetable updated. Previous searches keep their original fares.")
+            repeat = api_request("POST", f"/api/runs/{run_id}/repeat")
+        except PlannerError as error:
+            status.update(label="Could not repeat this trip", state="error", expanded=True)
+            st.error(str(error))
+            return
+        turn = {**repeat, "role": "assistant", "text": "Trip repeated with current fares."}
+        request_ranking(turn, lambda label: status.update(label=label))
+        st.session_state.history.append(turn)
+    st.rerun()
+
+
 def main() -> None:
     st.set_page_config(page_title="Globe · Trip planner", layout="wide")
     st.html(STYLE)
@@ -355,7 +384,15 @@ def main() -> None:
         </header>
     """)
 
-    with st.container(key="workspace", gap=None):
+    trip_tab, dashboard_tab = st.tabs(
+        ["Trip planner", "Business Integration"], key="view", on_change="rerun", bind="query-params",
+    )
+    if dashboard_tab.open:
+        with dashboard_tab, st.container(key="business"):
+            business_integration()
+        return
+
+    with trip_tab, st.container(key="workspace", gap=None):
         shortcuts, planner = st.columns([1, 3.4], gap=None)
         with shortcuts, st.container(key="shortcuts"):
             st.button(

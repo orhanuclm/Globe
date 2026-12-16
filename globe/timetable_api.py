@@ -95,6 +95,13 @@ class Timetable(BaseModel):
     transfers: list[Transfer]
 
 
+class FareUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    fare_cents: int = Field(ge=0, le=2**53 - 1)
+    previous_cents: int | None = Field(default=None, ge=0)
+
+
 @contextmanager
 def database_session(path: Path, *, record: bool = False):
     """Keep the connection and transaction on the request's worker thread."""
@@ -217,6 +224,18 @@ class TimetableAPI:
         self.router.add_api_route("/health", self.health, methods=["GET"])
         self.router.add_api_route("/routes", self.routes, methods=["GET"])
         self.router.add_api_route("/timetable/lookup", self.timetable, methods=["POST"])
+        self.router.add_api_route("/services/{service_id}/fare", self.update_fare, methods=["PATCH"])
+
+    def update_fare(self, service_id: str, change: FareUpdate) -> dict:
+        """Change one fictional departure for future searches. Saved fares remain intact."""
+        with database_session(self.database_path, record=True) as db:
+            row = db.execute("SELECT fare_cents FROM services WHERE service_id=?", (service_id,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Unknown departure.")
+            if change.previous_cents is not None and row["fare_cents"] != change.previous_cents:
+                raise HTTPException(409, "This fare has already changed. Repeat the trip to load current fares.")
+            db.execute("UPDATE services SET fare_cents=? WHERE service_id=?", (change.fare_cents, service_id))
+        return {"service_id": service_id, "fare_cents": change.fare_cents}
 
     def health(self) -> Health:
         """Check the existing SQLite file and report its departure dates."""

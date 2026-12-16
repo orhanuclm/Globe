@@ -26,7 +26,7 @@
 [data-testid="stHeader"] { display: none; }
 :is([data-testid="stMainBlockContainer"], [data-testid="stAppViewBlockContainer"]) {
   max-width: 73rem;
-  padding: clamp(2rem, 8vh, 4.5rem) 1.5rem 2.5rem;
+  padding: clamp(1rem, 3vh, 2.5rem) 1.5rem 2.5rem;
 }
 
 .masthead { display: flex; justify-content: space-between; align-items: center; padding: 0 3px 4px; }
@@ -57,6 +57,41 @@
   font-weight: 620;
 }
 .local-badge span { width: 6px; height: 6px; border-radius: 50%; background: var(--globe-mint); }
+
+.stApp [role="tablist"] {
+  width: fit-content;
+  max-width: 100%;
+  background: var(--globe-paper);
+  border: none;
+  border-radius: 14px;
+  padding: 4px;
+  gap: 3px;
+}
+.stApp [role="tablist"] [role="tab"] {
+  padding: 0 clamp(9px, 2vw, 19px);
+  height: 39px;
+  border-radius: 10px;
+  color: var(--globe-ink);
+}
+.stApp [role="tablist"] [role="tab"] p { font-size: .87rem; font-weight: 640; color: inherit; }
+.stApp [role="tablist"] [role="tab"][aria-selected="true"] {
+  background: var(--globe-ink);
+  color: var(--globe-paper);
+}
+.stApp [role="tablist"] .react-aria-SelectionIndicator { display: none; }
+.st-key-business {
+  background: var(--globe-paper);
+  padding: clamp(14px, 2.8vw, 32px);
+  border-radius: 24px;
+  color: var(--globe-ink);
+  font-variant-numeric: tabular-nums;
+}
+.stApp .st-key-business h1.bi-title {
+  font-size: .94rem;
+  font-weight: 650;
+  margin: 0;
+  padding: 0;
+}
 
 .st-key-workspace {
   overflow: hidden;
@@ -101,7 +136,7 @@
 .st-key-planner { padding: 0 28px 23px; border-left: 1px solid var(--globe-line); }
 .planner-bar {
   display: flex;
-  min-height: 68px;
+  min-height: 56px;
   justify-content: space-between;
   align-items: center;
   gap: 16px;

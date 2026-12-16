@@ -34,7 +34,7 @@ class _AnswerLeg(Service):
     arrival_stop: str
 
 
-def _check_itinerary(record: dict) -> None:
+def check_itinerary(record: dict) -> None:
     journey = Journey.model_validate(record)
     legs = [_AnswerLeg.model_validate(leg) for leg in journey.legs]
     duration = (legs[-1].arrival_utc - legs[0].departure_utc) // timedelta(minutes=1)
@@ -60,7 +60,7 @@ def read_ranking(path: Path) -> dict:
     for rank, journey in enumerate(journeys, 1):
         if not isinstance(journey, dict) or journey.get("rank") != rank or "rejection_reasons" in journey:
             raise ValueError("Expected qualifying journeys in priority order.")
-        _check_itinerary(journey)
+        check_itinerary(journey)
         if journey.get("transfer_count") != len(journey["legs"]) - 1:
             raise ValueError("The transfer count disagrees with the saved legs.")
         option_id = journey["option_id"]
@@ -77,7 +77,7 @@ def read_ranking(path: Path) -> dict:
                 or not isinstance(reasons.get("by_option_id"), dict)):
             raise ValueError("An empty ranking must include the search reasons and no winner.")
         if reasons.get("suggestion"):
-            _check_itinerary(reasons["suggestion"]["journey"])
+            check_itinerary(reasons["suggestion"]["journey"])
     return ranking
 
 

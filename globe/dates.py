@@ -18,6 +18,13 @@ def format_date(day: date) -> str:
     return day.strftime(DATE_FORMAT)
 
 
+def duration_label(minutes: int) -> str:
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h {minutes:02} min" if minutes else f"{hours} h"
+
+
 def parse_date(value: str | date) -> date:
     """Read DD-MM-YYYY and legacy ISO records. Never guess a month-first date."""
     if type(value) is date:

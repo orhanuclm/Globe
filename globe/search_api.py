@@ -7,16 +7,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Path as PathParam
 from pydantic import ValidationError
 
+from .business_integration import summarize
 from .ollama import OllamaError
-from .prompt_agent import answer_routes, describe_ranking
-from .ranking_agent import Matches, rank_routes, read_inputs
+from .prompt_agent import answer_routes, check_itinerary, describe_ranking, read_ranking
+from .ranking_agent import Matches, rank_routes, read_inputs, validate_search
 from .route_agent import TripRequest, read_request, search
 from .search_files import write_json
-from .timetable_api import TimetableAPI, database_session
+from .timetable_api import RouteList, TimetableAPI, database_session
 
 
 logger = logging.getLogger(__name__)
@@ -76,11 +78,12 @@ def _check_search(db: sqlite3.Connection, trip: TripRequest, matches: Matches) -
         "SELECT * FROM journey_results WHERE run_id=?", (trip.run_id,))}
     legs = {key: [] for key in records}
     for r in db.execute("""
-        SELECT l.option_id, l.service_id, s.fare_cents
+        SELECT l.option_id, l.service_id, s.fare_cents, t.mode
         FROM journey_legs AS l JOIN search_services AS s USING (run_id, service_id)
+        JOIN services AS t USING (service_id)
         WHERE l.run_id=? ORDER BY l.position
     """, (trip.run_id,)):
-        legs[r["option_id"]].append((r["service_id"], r["fare_cents"]))
+        legs[r["option_id"]].append((r["service_id"], r["fare_cents"], r["mode"]))
     if records.keys() != {j.option_id for j in journeys}:
         raise HTTPException(409, "The saved options disagree with the completed search.")
     for j in journeys:
@@ -89,9 +92,49 @@ def _check_search(db: sqlite3.Connection, trip: TripRequest, matches: Matches) -
                 or j.duration_minutes != record["duration_minutes"]
                 or j.legs[0].get("departure_utc") != record["departure_utc"]
                 or j.legs[-1].get("arrival_utc") != record["arrival_utc"]
-                or [(s.get("service_id"), s.get("fare_cents")) for s in j.legs] != legs[j.option_id]):
+                or [(s.get("service_id"), s.get("fare_cents"), s.get("mode")) for s in j.legs] != legs[j.option_id]):
             raise HTTPException(409, "A saved journey disagrees with the completed search.")
     return {key: r["rank"] for key, r in records.items() if r["rank"] is not None}
+
+
+def _dashboard(directory: Path, database: Path) -> dict:
+    """Only publish a ranking when the file and committed ranks describe the same options."""
+    with database_session(database) as db:
+        run = db.execute("SELECT * FROM search_runs WHERE run_id=?", (directory.name,)).fetchone()
+        if not run:
+            raise HTTPException(404, "Unknown search.")
+        if run["status"] != "complete":
+            raise HTTPException(409, "This search did not complete.")
+        trip, matches = read_inputs(directory)
+        validate_search(trip, matches)
+        ranks = _check_search(db, trip, matches)
+        services = db.execute("SELECT count(*) FROM search_services WHERE run_id=?", (trip.run_id,)).fetchone()[0]
+
+    selected = json.loads((directory / "selected_routes.json").read_bytes())
+    paths = RouteList.model_validate(selected)
+    if (selected["run_id"] != trip.run_id or paths.date != trip.travel_date
+            or len(paths.routes) != run["candidate_route_count"]):
+        raise HTTPException(409, "The saved paths disagree with this search.")
+    for journey in matches.qualifying_journeys + matches.rejected_journeys:
+        check_itinerary(journey.model_dump())
+
+    ranking = None
+    path = directory / "routes_list.json"
+    # A ranking file can appear just before SQLite commits. Keep showing the search until then.
+    if ranks or (not matches.qualifying_journeys and path.exists()):
+        ranking = read_ranking(path)
+        ranked = ranking["ranked_journeys"]
+        qualified = {j.option_id: j.model_dump() for j in matches.qualifying_journeys}
+        if (ranks.keys() != qualified.keys() or ranks != {j["option_id"]: j["rank"] for j in ranked}
+                or any(any(j.get(k) != v for k, v in qualified[j["option_id"]].items()) for j in ranked)):
+            raise HTTPException(409, "The ranking disagrees with the completed search.")
+
+    return {
+        **summarize(trip, matches, ranking),
+        "status": run["status"], "completed_at": run["completed_at"],
+        "origin": paths.origin, "destination": paths.destination,
+        "candidate_route_count": len(paths.routes), "services_retrieved": services,
+    }
 
 
 def _rank_run(directory: Path, database: Path) -> dict:
@@ -135,6 +178,32 @@ def search_router(runs_directory: Path, timetable: TimetableAPI) -> APIRouter:
     root = runs_directory.resolve()
     ranking_lock = Lock()
     ranking_runs = set()
+
+    @router.get("/latest")
+    def latest_search() -> dict:
+        """Find the last completed route search, including one with no matches."""
+        with database_session(timetable.database_path) as db:
+            row = db.execute("""
+                SELECT run_id, completed_at FROM search_runs
+                WHERE status='complete' ORDER BY completed_at DESC, run_id DESC LIMIT 1
+            """).fetchone()
+        return dict(row) if row else {"run_id": None, "completed_at": None}
+
+    @router.get("/{run_id}/results")
+    def search_results(run_id: RunID) -> dict:
+        """Read one dashboard without searching, running a model or writing any files."""
+        directory = root / run_id
+        files = ("request.json", "selected_routes.json", "matching_routes.json", "routes_list.json")
+        if directory.resolve() != directory or any((directory / name).is_symlink() for name in files):
+            raise HTTPException(422, "Choose a search inside the runs directory.")
+        try:
+            return _dashboard(directory, timetable.database_path)
+        except FileNotFoundError as error:
+            raise HTTPException(404, "This search is missing a saved result file.") from error
+        except (ValueError, KeyError, TypeError) as error:
+            raise HTTPException(409, "The saved search files are invalid or inconsistent.") from error
+        except OSError as error:
+            raise HTTPException(500, "Globe could not read this search.") from error
 
     @router.get("/{run_id}/answer")
     def answer_search(run_id: RunID) -> dict:
@@ -220,5 +289,25 @@ def search_router(runs_directory: Path, timetable: TimetableAPI) -> APIRouter:
             if isinstance(error, HTTPException):
                 raise
             raise HTTPException(500, detail) from error
+
+    @router.post("/{run_id}/repeat")
+    def repeat_search(run_id: RunID) -> dict:
+        """Recheck the original trip with current fares under a fresh ID. Ranking is a separate step."""
+        source = root / run_id / "prompts_request.json"
+        if source.resolve() != source:
+            raise HTTPException(422, "Choose a search inside the runs directory.")
+        previous = search_results(run_id)
+        new_id = uuid4().hex
+        directory = root / new_id
+        request = {**previous["request"], "run_id": new_id}
+        try:
+            prompt = json.loads(source.read_bytes()) if source.exists() else None
+            directory.mkdir()
+            if prompt is not None:
+                write_json(directory / source.name, prompt)
+            write_json(directory / "request.json", request)
+        except (OSError, ValueError) as error:
+            raise HTTPException(500, "Globe could not copy the trip for a new search.") from error
+        return {"run_id": new_id, "trip": prompt, "request": request, "routes": start_search(new_id)}
 
     return router

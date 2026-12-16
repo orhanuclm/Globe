@@ -89,7 +89,7 @@ def read_inputs(directory: Path) -> tuple[TripRequest, Matches]:
     return trip, matches
 
 
-def _validate_search(trip: TripRequest, matches: Matches) -> None:
+def validate_search(trip: TripRequest, matches: Matches) -> None:
     if matches.run_id != trip.run_id:
         raise ValueError("The matching routes belong to a different run.")
     if matches.request_hash is not None and matches.request_hash != trip.fingerprint():
@@ -170,7 +170,7 @@ def _values(journey: dict, order: list[str]) -> list[int]:
 
 def rank_routes(trip: TripRequest, matches: Matches, *, saved: dict | None = None) -> dict:
     """Recheck a saved result with its original weights, or ask the local ranking model."""
-    _validate_search(trip, matches)
+    validate_search(trip, matches)
     order = priority_order(trip.preferences)
     result = {
         "run_id": trip.run_id, "currency": matches.currency,

@@ -5,7 +5,7 @@
 | Route Agent | Which journeys meet every hard requirement? | Python checks the timetable, transfers and the traveler's restrictions. |
 | Ranking Agent | Which qualifying journey is best? | A local language model (LLM) interprets the traveler's preferences and ranks the qualifying journeys. |
 
-The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [Ranking Agent](ranking-agent-plan.md), [local search endpoint](../globe/search_api.py) and [SQLite timetable](database-plan.md) are implemented. The dashboard is planned. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
+The [Request Agent](request-json.md), [Route Agent](../globe/route_agent.py), [Ranking Agent](ranking-agent-plan.md), [local search endpoint](../globe/search_api.py), [SQLite timetable](database-plan.md) and [dashboard](business-integration-plan.md) are implemented. [Run the example through FastAPI or Streamlit](../README.md#route-agent).
 
 ```text
 Request Agent  →  request.json
@@ -119,7 +119,7 @@ Save **`matching_routes.json`** beside `selected_routes.json` in `runs/<run_id>/
 
 For both journey lists, keep the path ID, ordered dated services with modes, stops, times and fares, total cents, duration and a stable `option_id`. Derive the ID from the ordered dated service IDs so changing a fare or rank preserves the ID.
 
-FastAPI saves both lists in `journey_results` and `journey_legs` with all ranks empty. In `search_runs.rejection_reasons`, `by_option_id` keeps each rejected journey's reasons together and `diagnostics` keeps failed connections separate. This search has **3 feasible journeys, 2 qualifying and 1 rejected**. The future dashboard can count each option once even if several rules fail.
+FastAPI saves both lists in `journey_results` and `journey_legs` with all ranks empty. In `search_runs.rejection_reasons`, `by_option_id` keeps each rejected journey's reasons together and `diagnostics` keeps failed connections separate. This search has **3 feasible journeys, 2 qualifying and 1 rejected**. The dashboard counts each option once even if several rules fail.
 
 ### 7. Handoff to the Ranking Agent
 
@@ -146,4 +146,4 @@ Run `python -m unittest -v tests.test_route_agent` from the project root. The [t
 
 1. Check both example paths, nine services, the missed connection, the arrival deadline and the two unranked train options.
 2. Exercise named stops, midnight changes, ordered intermediate cities, all mode restrictions, nearest-time suggestions, empty results and failures. Compare the API with the Streamlit planner and verify stable IDs across fare changes.
-3. **Future ranking checks.** Confirm the fastest request favors the direct train. Lower the direct fare to €35 for a fresh cheapest-route search and verify the recommendation and chart change together.
+3. Use the [Business Integration tests](../tests/test_business_integration.py) to verify that lowering the direct fare to €35 for a fresh cheapest-train search changes the recommendation and chart together.

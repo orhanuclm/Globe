@@ -1,14 +1,16 @@
 **Business Integration**
 
-DONE    -Plan the [dashboard architecture and charts](business-integration-plan.md)
--Add read-only FastAPI results for the latest completed search and for a specific run
--Build the Business Integration tab with journey outcomes, transport modes and leg counts
--Add ranked fares and the direct versus Madrid comparison, then verify the fare change demo
+DONE    -Plan the dashboard architecture and charts (business-integration-plan.md)
+DONE    -Add read-only FastAPI results for the latest completed search and for a specific run
+DONE    -Build the Business Integration tab with journey outcomes, a transport pie chart and leg counts
+DONE    -Add ranked fares, direct versus connecting journeys and price versus duration
+DONE    -Show rejection reasons and a selectable journey details table
+DONE    -Verify the fare change demo with a temporary timetable
 
 **Prompt Agent: Answer**
 
 DONE    -Implement Best Route Animation
--Fix the Model commentary unavailable Error
+DONE    -Fix the Model commentary unavailable Error
 
 **Ranking Agent**
 DONE    -Create Weight-based Architecture
