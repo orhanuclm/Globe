@@ -182,7 +182,7 @@ def itinerary_html(legs: list[dict]) -> str:
     return '<ol class="itinerary">' + "".join(rows) + '</ol>'
 
 
-def journey_html(journey: dict, recommendation: str | None = None) -> str:
+def journey_html(journey: dict, recommendation: str | None = None, *, is_best: bool = False) -> str:
     legs = journey["legs"]
     cities = [legs[0]["origin"], *(s["destination"] for s in legs)]
     path = ' <span class="direction">→</span> '.join(escape(city) for city in cities)
@@ -202,11 +202,12 @@ def journey_html(journey: dict, recommendation: str | None = None) -> str:
         </span>
     """
     itinerary = itinerary_html(legs)
-    if recommendation:
+    if is_best or recommendation:
+        explanation = f"<p>{escape(recommendation)}</p>" if recommendation else ""
         return f"""
             <section class="journey best-route" aria-label="Best route">
               {overview}
-              <p>{escape(recommendation)}</p>
+              {explanation}
               {itinerary}
             </section>
         """
@@ -217,7 +218,7 @@ def show_answer(answer: dict) -> None:
     best = answer["best_route"]
     with st.container(key=f"winner-{answer['run_id']}", gap=None):
         show_animation(best, answer["run_id"])
-        st.html(journey_html(best, answer["reply"]))
+        st.html(journey_html(best, answer["reply"], is_best=True))
     alternatives = answer["alternatives"]
     if alternatives:
         names = {"shortest_duration": "Travel time", "lowest_fare": "Fare", "fewest_transfers": "Transfers"}
@@ -242,8 +243,9 @@ def show_answer(answer: dict) -> None:
 
 def show_routes(result: dict, ranking: dict | None, answer: dict | None) -> None:
     if ranking and answer is None:
-        # The verified /rank response is still available while the writer is offline.
-        answer = {**route_fields(ranking), "reply": ranking["message"], "advice": None}
+        # Only a search without matches needs the saved message explaining why.
+        reply = None if ranking["best_option_id"] else ranking["message"]
+        answer = {**route_fields(ranking), "reply": reply, "advice": None}
     if answer and answer["best_route"]:
         show_answer(answer)
     else:
@@ -314,8 +316,10 @@ def show_turn(turn: dict, *, busy: bool) -> None:
             st.warning("Ranking unavailable. " + turn["ranking_error"])
             st.button("Retry ranking", key=f"retry-{turn['run_id']}", disabled=busy,
                       on_click=queue_retry, args=(turn["run_id"],))
-        if turn.get("answer_error"):
-            st.warning("Model commentary unavailable. Showing the saved ranking. " + turn["answer_error"])
+        # Older API responses and open chats stored rejected commentary as an error.
+        error = turn.get("answer_error")
+        if error and error != "The local Prompt Agent returned an unverifiable route explanation.":
+            st.warning(error)
             st.button("Retry answer", key=f"answer-{turn['run_id']}", disabled=busy,
                       on_click=queue_retry, args=(turn["run_id"],))
         if turn.get("routes"):

@@ -8,20 +8,12 @@ from .ollama import OllamaError, post_json
 
 
 MAX_ALTERNATIVES = 10
-WRITING_SCHEMA = {
-    "type": "object",
-    "properties": {"explanation": {"type": "string"}, "advice": {"type": "string"}},
-    "required": ["explanation", "advice"],
-    "additionalProperties": False,
-}
 WRITING_INSTRUCTIONS = """Write a brief, conversational recommendation for a traveler in English.
-Use ONLY the supplied facts. Copy each fact phrase exactly, without changing any words.
-Write your own connecting words and punctuation. Plain text, no brackets or Markdown.
-explanation: Start with the supplied opening. Join ALL the explanation phrases once in
-one sentence. Put benefits before trade-offs. Do not invent extra comparisons.
-advice: Write one or two helpful closing sentences using one or two of the supplied advice
-clauses verbatim. Favor alternatives when useful. Introduce each with a fitting phrase such
-as "If you prefer fewer changes, " or "For a quicker trip, " or "For your trip, ".
+Return only the requested fields. Use plain text and only the supplied facts.
+For explanation, start with the supplied opening and join ALL the phrases exactly once.
+Write one sentence with the benefits first. Use commas, "and" or "but it" between phrases.
+For advice, choose the most useful complete closing note from the supplied choices.
+Copy it exactly, keeping each reason with its option. Favor useful alternatives.
 """
 
 
@@ -47,109 +39,121 @@ def _duration(minutes: int) -> str:
                     for n, unit in ((hours, "hour"), (minutes, "minute")) if n)
 
 
-def _comparison(best: dict, other: dict | None) -> dict[str, str]:
+def _comparison(best: dict, other: dict | None) -> list[str]:
+    """Give the writer the benefits first, followed by any trade-offs."""
     if other is None:
-        return {"[only]": "is the only journey that meets all your requirements"}
+        return ["is the only journey that meets all your requirements"]
     fare = best["total_cents"] - other["total_cents"]
     time = best["duration_minutes"] - other["duration_minutes"]
     changes = best["transfer_count"] - other["transfer_count"]
-    facts = {}
+    benefits, costs = [], []
     if fare:
-        facts["[fare]"] = f"costs €{abs(fare) / 100:.2f} {'less' if fare < 0 else 'more'}"
+        (benefits if fare < 0 else costs).append(f"costs €{abs(fare) / 100:.2f} {'less' if fare < 0 else 'more'}")
     if time:
-        facts["[time]"] = f"is {_duration(abs(time))} {'quicker' if time < 0 else 'longer'}"
+        (benefits if time < 0 else costs).append(f"is {_duration(abs(time))} {'quicker' if time < 0 else 'longer'}")
     if changes:
         count = "one" if abs(changes) == 1 else str(abs(changes))
         unit = "transfer" if abs(changes) == 1 else "transfers"
-        facts["[changes]"] = f"requires {count} {'fewer' if changes < 0 else 'extra'} {unit}"
-    return facts or {"[tie]": "has the same fare, travel time and number of transfers"}
+        phrase = f"requires {count} {'fewer' if changes < 0 else 'extra'} {unit}"
+        (benefits if changes < 0 else costs).append(phrase)
+    if not benefits and not costs:
+        benefits.append("has the same fare, travel time and number of transfers")
+    return benefits + costs
 
 
-def _tips(routes: list[dict]) -> dict[str, str]:
+def _advice_choices(routes: list[dict]) -> list[str]:
+    """Tie each introduction to its verified fact before the model chooses a note."""
     labels = ["the highlighted route", *(f"option {i}" for i in range(1, len(routes)))]
-    tips = {}
+    tips = []
     for key in ("duration_minutes", "total_cents", "transfer_count"):
         values = [route[key] for route in routes]
         value = min(values)
         if value == max(values):
             continue
-        label = labels[values.index(value)]
+        index = values.index(value)
+        label = labels[index]
         if key == "duration_minutes":
-            tips["[quick]"] = f"{label} takes just {_duration(value)}, the shortest travel time shown"
+            note = f"For a quicker trip, {label} takes just {_duration(value)}, the shortest travel time shown."
         elif key == "total_cents":
-            tips["[budget]"] = f"{label} has the lowest fare shown at €{value / 100:.2f}"
+            note = f"If price is your priority, {label} has the lowest fare shown at €{value / 100:.2f}."
         else:
             detail = "is direct" if not value else f"has just {value} transfer{'s' if value != 1 else ''}"
-            tips["[simple]"] = f"{label} {detail}, which may make the trip more comfortable"
+            note = f"If you prefer fewer changes, {label} {detail}, which may make the trip more comfortable."
+        tips.append((index == 0, key == "total_cents", note))
     if not tips:
-        legs = routes[0]["legs"]
-        tips["[schedule]"] = (f"the highlighted route leaves {legs[0]['departure_stop']} "
-                              f"at {legs[0]['departure_local'][11:16]}")
-    # Keep the closing note short. Prefer a different journey when it has a benefit.
-    ordered = sorted(tips, key=lambda key: (tips[key].startswith("the highlighted"), key == "[budget]"))
-    return {key: tips[key] for key in ordered[:2]}
+        first = routes[0]["legs"][0]
+        return [f"The highlighted route leaves {first['departure_stop']} at {first['departure_local'][11:16]}."]
+    # Prefer alternatives, and offer at most two distinct tips together.
+    notes = [note for _, _, note in sorted(tips, key=lambda tip: tip[:2])[:2]]
+    return [" ".join(notes), *notes] if len(notes) == 2 else notes
 
 
-def _checked_text(text: str, facts: dict[str, str], *, explanation: bool) -> str:
-    """Mask exact facts, then check what the model added around them."""
-    if not isinstance(text, str) or not text.strip() or len(text) > 320 or "[" in text or "]" in text:
-        raise ValueError
-    original = text.strip()
-    for key, phrase in facts.items():
-        text = re.sub(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", key, text, flags=re.IGNORECASE)
-    keys = re.findall(r"\[\w+\]", text)
-    if not keys or len(set(keys)) != len(keys) or not set(keys).issubset(facts):
-        raise ValueError
-    if explanation and set(keys) != facts.keys():
-        raise ValueError
-    neutral = text.strip().lower().replace("’", "'")
-    if explanation:
-        opening = "this route" if "[only]" in facts else "compared with option 1, this route"
-        if not neutral.startswith(opening + " "):
-            raise ValueError
-        neutral = neutral[len(opening):]
-    allowed = set("and but also though although even while yet it does".split())
-    cues = {
-        "[quick]": "time quicker faster speed shortest saving",
-        "[budget]": "money cost price budget fare cheaper lowest saving",
-        "[simple]": "fewer changes transfers comfort simpler easier",
-    }
-    if not explanation:
-        allowed.update("""i i'd you you'd if your for a an the this that trip journey choice
-            would recommend suggest prefer consider keep in mind as so however instead
-            on other hand is are may be worth considering want looking like care about
-            matters more priority when comes travel""".split())
-    for key in keys:
-        before, neutral = neutral.split(key, 1)
-        # A speed cue may only introduce the quickest journey, for example.
-        words = re.sub(r"[.,!?\s]+", " ", before).split()
-        if not set(words).issubset(allowed.union(cues.get(key, "").split())):
-            raise ValueError
-    if neutral.strip(" .!\n"):
-        raise ValueError
-    return original
+def _valid_explanation(text: object, opening: str, facts: list[str]) -> bool:
+    """Only punctuation and linking words may separate the exact comparison facts."""
+    if not isinstance(text, str) or len(text) > 320 or "#" in text:
+        return False
+    sentence = text.strip().casefold()
+    if not sentence.startswith(opening.casefold() + " "):
+        return False
+    body = sentence[len(opening) + 1:]
+    for fact in facts:
+        if body.count(fact.casefold()) != 1:
+            return False
+        body = body.replace(fact.casefold(), "#")
+    return re.fullmatch(r"#(?:(?:,|,? (?:and|but|yet)(?: it)?) #)*[.!]?", body) is not None
 
 
-def write_reply(best: dict, alternatives: list[dict]) -> tuple[str, str]:
-    """Ask the configured Prompt Agent to compose both paragraphs in one local call."""
-    comparison = _comparison(best, alternatives[0] if alternatives else None)
-    tips = _tips([best, *alternatives])
+def _write(model: str, data: dict, *, retry: bool) -> dict:
+    properties = {}
+    if "explanation" in data:
+        properties["explanation"] = {"type": "string"}
+    if "advice" in data:
+        properties["advice"] = {"type": "string", "enum": data["advice"]}
+    instructions = WRITING_INSTRUCTIONS
+    if retry:
+        instructions += (
+            "The previous wording failed verification. Rewrite only the requested fields. "
+            "Keep every supplied phrase intact. Do not add reasons or reword the advice."
+        )
     response = post_json("/api/chat", {
-        "model": get_model("prompt_agent"), "stream": False, "think": False,
-        "format": WRITING_SCHEMA, "options": {"temperature": 0},
+        "model": model, "stream": False, "think": False,
+        "format": {"type": "object", "properties": properties,
+                   "required": list(properties), "additionalProperties": False},
+        "options": {"temperature": 0},
         "messages": [
-            {"role": "system", "content": WRITING_INSTRUCTIONS},
-            {"role": "user", "content": json.dumps({
-                "opening": "Compared with option 1, this route" if alternatives else "This route",
-                "explanation": list(comparison.values()), "advice": list(tips.values()),
-            }, ensure_ascii=False)},
+            {"role": "system", "content": instructions},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
         ],
     })
     try:
         result = json.loads(response["message"]["content"])
-        if not isinstance(result, dict) or result.keys() != WRITING_SCHEMA["properties"].keys():
-            raise ValueError
-        return (_checked_text(result["explanation"], comparison, explanation=True),
-                _checked_text(result["advice"], tips, explanation=False))
-    except (KeyError, TypeError, ValueError) as error:
-        raise OllamaError("The local Prompt Agent returned an unverifiable route explanation.") from error
+    except (KeyError, TypeError, ValueError):
+        return {}
+    return result if isinstance(result, dict) else {}
+
+
+def write_reply(best: dict, alternatives: list[dict]) -> tuple[str, str] | tuple[None, None]:
+    """Publish commentary only when both paragraphs pass verification."""
+    opening = "Compared with option 1, this route" if alternatives else "This route"
+    facts = _comparison(best, alternatives[0] if alternatives else None)
+    choices = _advice_choices([best, *alternatives])
+    model = get_model("prompt_agent")
+    pending = {"opening": opening, "explanation": facts, "advice": choices}
+    explanation = advice = None
+    for retry in (False, True):
+        try:
+            result = _write(model, pending, retry=retry)
+        except OllamaError:
+            if not retry:
+                raise  # A genuinely unavailable local model still offers Retry answer.
+            break
+        if not explanation and _valid_explanation(result.get("explanation"), opening, facts):
+            explanation = result["explanation"].strip()
+            del pending["opening"], pending["explanation"]
+        if not advice and result.get("advice") in choices:
+            advice = result["advice"]
+            del pending["advice"]
+        if explanation and advice:
+            return explanation, advice
+
+    return None, None

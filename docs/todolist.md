@@ -1,6 +1,9 @@
 **Business Integration**
 
--Create Architecture of Selected Graph, Chart, Table Models
+DONE    -Plan the [dashboard architecture and charts](business-integration-plan.md)
+-Add read-only FastAPI results for the latest completed search and for a specific run
+-Build the Business Integration tab with journey outcomes, transport modes and leg counts
+-Add ranked fares and the direct versus Madrid comparison, then verify the fare change demo
 
 **Prompt Agent: Answer**
 

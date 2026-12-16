@@ -2,7 +2,7 @@
 
 **Implemented** — the [SQLite schema](../globe/schema.sql), [mock network](../globe/mock_network.py), [database generator](../globe/database.py) and [FastAPI timetable endpoints](../globe/timetable_api.py). See the [setup instructions](../README.md#mock-timetable) and [PowerShell example](../README.md#try-the-ciudad-real-to-barcelona-example). All data is fictional.
 
-The [Route Agent](route-agent-plan.md) records qualifying and rejected journeys. The [Ranking Agent](ranking-agent-plan.md) orders the qualifying journeys and selects the recommendation. The Business Integration dashboard is planned.
+The [Route Agent](route-agent-plan.md) records qualifying and rejected journeys. The [Ranking Agent](ranking-agent-plan.md) orders the qualifying journeys and selects the recommendation. The [Business Integration plan](business-integration-plan.md) explains how the dashboard will read the latest completed search.
 
 ## What counts as one of the 200 routes?
 
@@ -124,6 +124,7 @@ Omitting `run_id` gives a read-only preview. A manual lookup with a new `run_id`
 | --- | --- | --- |
 | Planner or terminal | `POST /api/runs/{run_id}/search` | Runs the Route Agent on an unused saved request and returns `matching_routes.json` with qualifying and rejected journeys, diagnostics and any alternative. |
 | Planner or terminal | `POST /api/runs/{run_id}/rank` | Ranks a completed search and returns `routes_list.json` with priority ranks and the highlighted `best_option_id`. |
+| Future dashboard | `GET /api/runs/latest` | ID and completion time of the latest completed route search, including one with no matches. |
 | Future planner and dashboard | `GET /api/runs/{run_id}/results` | Search status, feasible counts, ranked options, winning option ID and chart values. If none qualify, return the recorded reasons. |
 | Future local demonstration | `PATCH /api/services/{service_id}/fare` | Validates and saves a new fare in cents for that departure. |
 | Future local demonstration | `POST /api/runs/{run_id}/repeat` | Repeats the saved request against the updated timetable and returns a new run ID. |
@@ -155,10 +156,11 @@ For a lookup of all departures on those three connections on 13 December, the da
 | Chart | Source and expected result |
 | --- | --- |
 | Search volume | 2 candidate paths, 9 departures retrieved, 4 distinct departures used in feasible journeys, 3 used in ranked journeys. |
-| Travel modes | Of 9 retrieved departures, 6 are trains (66.7%), 2 are buses (22.2%) and 1 is a flight (11.1%). |
+| Search outcome | Of 3 complete journeys, 2 qualify and 1 is excluded by the train-only rule. |
+| Modes in complete journeys | Of 3 journeys, 2 include a train and 1 includes a bus. None includes a flight or ferry. The two-train journey counts once for Train. |
+| Legs per journey | 2 journeys have one leg (direct) and 1 has two legs (via Madrid). |
+| Modes of retrieved departures | Of 9 retrieved departures, 6 are trains (66.7%), 2 are buses (22.2%) and 1 is a flight (11.1%). |
 | Departures by hour | Group retrieved services by local departure hour. The busiest hours start at 14:00 and 15:00, each with two departures. |
-| Direct journeys | 2 of 3 feasible journeys have one leg. |
-| Journeys containing a train | 2 of 3 feasible journeys include a train. The two-train journey counts once. |
 | Fare distribution | The two ranked journeys contribute €40 and €55. |
 | Direct versus via Madrid | Compare the cheapest eligible journey in each group. Changing in Madrid saves €15 and adds one hour, including the wait. |
 

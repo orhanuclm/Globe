@@ -24,10 +24,12 @@ def decision(*missing_fields: str, unusable: bool = False) -> dict:
 def writer_reply(endpoint, payload):
     """Simulate a writer using just the verified phrases for this particular run."""
     data = json.loads(payload["messages"][-1]["content"])
-    return {"message": {"content": json.dumps({
-        "explanation": data["opening"] + " " + " and ".join(data["explanation"]) + ".",
-        "advice": "For your trip, " + data["advice"][0] + ".",
-    })}}
+    result = {}
+    if "explanation" in data:
+        result["explanation"] = data["opening"] + " " + " and ".join(data["explanation"]) + "."
+    if "advice" in data:
+        result["advice"] = data["advice"][0]
+    return {"message": {"content": json.dumps(result)}}
 
 
 class PromptAgentTest(unittest.TestCase):

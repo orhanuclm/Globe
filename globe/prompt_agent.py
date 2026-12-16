@@ -259,6 +259,14 @@ class PromptAgent:
             message_dates.setdefault(pending_field, message_date)
             request["answers"][pending_field] = message
 
+        # A week alone cannot identify a dated service. Keep the same trip open.
+        if pending_field == "travel_date":
+            period = " ".join(message.casefold().split()).rstrip(".!?")
+            if period in {"this week", "next week"}:
+                write_json(request_path, {**request, "message_dates": message_dates})
+                question = f"Which day {period} would you like to travel? Please enter one date (DD-MM-YYYY)."
+                return PromptResult(greeting.intent, question, run_id, request_path)
+
         missing, unusable = _check_clarification(request, pending_field)
         if pending_field is not None and unusable:
             return PromptResult(greeting.intent, REQUIRED_QUESTIONS[pending_field], run_id, request_path)

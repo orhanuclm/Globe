@@ -62,6 +62,8 @@ python -m globe.prompt_agent
 2. The origin is missing, so Globe asks “Where are you leaving from?” Reply “Ciudad Real” in the same conversation. Globe reads the saved file and records `"origin": "Ciudad Real"` under `answers`.
 3. Once all required details have been supplied, the terminal hands the saved file to the Request Agent, which writes `request.json` in the same folder.
 
+Globe searches one departure date at a time. If you answer a date question with “next week” or “this week,” the Prompt Agent asks which day you mean. Reply with a specific date in the same chat to keep the original trip.
+
 Python callers can keep a `PromptAgent` instance per conversation and call `handle_prompt` for each message. The run ID and prompt file path are available during clarification. Wait for `ready_for_request_agent` before handing off the file, or set `build_request=True` on the agent to generate `structured_request_path` automatically. Use `--runs-dir` to choose another folder in the terminal.
 
 Run the handoff tests with `python -m unittest -v tests.test_prompt_agent`. These tests use model responses supplied by the test so they can run without Ollama.
@@ -219,10 +221,12 @@ $answer.advice
 
 1. **Read the saved result.** The [Prompt Agent](globe/prompt_agent.py) opens `runs/<run_id>/routes_list.json`. In the train example, `best_option_id` identifies the €40 journey from Ciudad Real via Madrid to Barcelona.
 2. **Prepare the comparison.** The agent places that journey in `best_route`. The €55 direct train becomes option 1 in `alternatives`. Python checks the fares, durations and transfers. Going via Madrid costs €15 less, takes an hour longer and adds one change.
-3. **Write the answer.** The [local writer](globe/prompt_answers.py) uses the same `prompt_agent` model as the clarification step. It joins the verified facts into a short explanation and closing advice. Python checks both passages before they reach the traveler. The direct train might feel more comfortable because it avoids a change. The timetable has no seat ratings.
+3. **Write the answer.** The [local writer](globe/prompt_answers.py) uses the same `prompt_agent` model as the clarification step. It joins the verified facts into a short explanation and chooses a closing note. Python pairs each suggestion with its reason before the model sees it. If all displayed journeys have one transfer, none of the suggestions mentions fewer changes. If one has fewer transfers, Globe can describe that as a possible comfort benefit. The timetable has no seat ratings.
 4. **Show the options.** The planner highlights the winner once, then numbers up to ten alternatives in saved order. Each shows its stops, local times, fares and transfers. Option numbers refer to the displayed list. The original ranks and stable IDs stay intact, even when the weighted winner was further down the list. The full ranking remains available in **Search files**.
 
-An empty result uses the recorded search reasons and asks which requirement to change. A nearby departure or arrival time stays separate. If the local writer is unavailable or its claims fail verification, the planner keeps the verified ranking visible and offers **Retry answer**. The answer step adds no extra search file.
+Python checks the explanation and advice separately and retries any rejected part once. If either part still fails, the answer API returns the ranked routes with both `reply` and `advice` set to `null`. The planner shows the highlighted best route and numbered alternatives without commentary, warnings or a retry button. If the local writer is unavailable on the initial call, the planner keeps the ranking visible and offers **Retry answer**. None of these steps repeats the search, changes the ranking or adds a search file.
+
+An empty result uses the recorded search reasons and asks which requirement to change. A nearby departure or arrival time stays separate.
 
 Run `python -m unittest -v tests.test_prompt_answers` for offline checks or `python -m unittest -v tests.test_prompt_answers_models` to test the configured local writer.
 

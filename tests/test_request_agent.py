@@ -94,6 +94,33 @@ class RequestAgentTest(unittest.TestCase):
                 result = json.loads(last.structured_request_path.read_text(encoding="utf-8"))
                 self.assertEqual(result["travel_date"], "13-05-2027")
 
+    @patch("globe.prompt_agent.post_json", side_effect=[decision("travel_date"), decision()])
+    def test_next_week_asks_for_a_specific_day_before_extraction(self, clarify):
+        agent = PromptAgent(self.runs, build_request=True)
+
+        def traveler(message):
+            return agent.handle_result(GreetingResult(Intent.ROUTING_REQUEST, prompt_for_agent=message))
+
+        prompt = "cheapest way to go to malaga from ciudad real"
+        first = traveler(prompt)
+        self.assertIn("What date", first.reply)
+        week = traveler("next week")
+        self.assertEqual(week.run_id, first.run_id)
+        self.assertIn("Which day next week", week.reply)
+        self.assertFalse(week.request_path.with_name("request.json").exists())
+        self.ollama.assert_not_called()
+        self.ollama.return_value = model_reply(
+            destination={"city": "Málaga", "stop": ""}, date_source="travel_date",
+            time_constraints=[], restrictions={"allowed_modes": [], "excluded_modes": [], "required_modes": [], "via": []},
+        )
+        final = traveler("22-12-2026")
+        self.assertEqual(final.run_id, first.run_id)
+        self.assertEqual(json.loads(final.request_path.read_bytes())["prompt"], prompt)
+        trip = json.loads(final.structured_request_path.read_bytes())
+        self.assertEqual(trip["travel_date"], "22-12-2026")
+        self.assertEqual(trip["preferences"], ["lowest_fare"])
+        self.assertEqual(trip["destination"]["city"], "Málaga")
+
     def test_documented_handoff_uses_the_folder_id_and_preserves_input(self) -> None:
         original = self.prompt_path.read_bytes()
         path = create_request(self.prompt_path, reference_date=date(2026, 12, 11))
